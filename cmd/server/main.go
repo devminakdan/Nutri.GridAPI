@@ -67,6 +67,7 @@ func main() {
 	profileH := &handlers.ProfileHandler{DB: pool}
 	recH := &handlers.RecognizeHandler{Gemini: gem}
 	planH := &handlers.PlanHandler{Store: planStore, Worker: planWorker}
+	analyzeH := &handlers.AnalyzeHandler{Gemini: gem}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -88,6 +89,8 @@ func main() {
 		r.Post("/dish", recH.Dish)
 		r.Post("/label", recH.Label)
 	})
+	r.Post("/v1/meal/analyze", analyzeH.Meal)
+	r.Post("/v1/workout/analyze", analyzeH.Workout)
 
 	// ─── Recipe sharing (deferred track, bearer auth) ───────────────────────
 	r.Post("/v1/auth/exchange", authH.Exchange)
