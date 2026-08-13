@@ -14,7 +14,7 @@ internal/
   auth/         bearer tokens (HMAC) + invite codes (bcrypt) + chi middleware
   config/       env → typed config
   db/           pgx pool
-  gemini/       generative-ai-go client — Plan / RecognizeDish / RecognizeLabel
+  gemini/       google.golang.org/genai client — Plan / RecognizeDish / RecognizeLabel
   plan/         request/response types, JSON schema, worker, store, validator
   handlers/     HTTP handlers wired in cmd/server/main.go
   models/       JSON DTOs shared across handlers

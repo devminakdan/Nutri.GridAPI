@@ -1,31 +1,39 @@
-// Package gemini wraps google.golang.org/generative-ai-go for the two request
-// shapes the app needs: photo → structured JSON, and text prompt → structured
-// JSON. The Anthropic-flavoured wrapper is gone; schemas are plain OpenAPI
-// objects (see internal/plan for the plan schema).
+// Package gemini wraps google.golang.org/genai for the two request shapes
+// the app needs: photo → structured JSON, and text prompt → structured
+// JSON. Schemas are plain OpenAPI objects (see internal/plan for the plan
+// schema).
 package gemini
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
-	"github.com/google/generative-ai-go/genai"
-	"google.golang.org/api/option"
+	"google.golang.org/genai"
 
 	"github.com/danilminakov/nutrigrid-server/internal/models"
 	"github.com/danilminakov/nutrigrid-server/internal/plan"
 )
 
 type Client struct {
-	apiKey  string
+	gc      *genai.Client
 	model   string
 	timeout time.Duration
 }
 
-func New(apiKey, model string, timeout time.Duration) *Client {
-	return &Client{apiKey: apiKey, model: model, timeout: timeout}
+// New opens the underlying HTTP-based genai client once; unlike the old
+// generative-ai-go SDK it holds no connection to close, so a single Client
+// is reused across requests.
+func New(ctx context.Context, apiKey, model string, timeout time.Duration) (*Client, error) {
+	gc, err := genai.NewClient(ctx, &genai.ClientConfig{
+		APIKey:  apiKey,
+		Backend: genai.BackendGeminiAPI,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("gemini client: %w", err)
+	}
+	return &Client{gc: gc, model: model, timeout: timeout}, nil
 }
 
 // Plan generates a WeekPlan from a Request using structured output.
@@ -52,10 +60,7 @@ func (c *Client) RecognizeDish(ctx context.Context, jpeg []byte) (models.Recogni
 	if err != nil {
 		return models.RecognizedDish{}, err
 	}
-	body, err := c.generateJSON(ctx, "", schema,
-		genai.ImageData("jpeg", jpeg),
-		genai.Text(dishPrompt),
-	)
+	body, err := c.generateJSON(ctx, "", schema, imageContent(jpeg, dishPrompt))
 	if err != nil {
 		return models.RecognizedDish{}, err
 	}
@@ -72,10 +77,7 @@ func (c *Client) RecognizeLabel(ctx context.Context, jpeg []byte) (models.Recogn
 	if err != nil {
 		return models.RecognizedLabel{}, err
 	}
-	body, err := c.generateJSON(ctx, "", schema,
-		genai.ImageData("jpeg", jpeg),
-		genai.Text(labelPrompt),
-	)
+	body, err := c.generateJSON(ctx, "", schema, imageContent(jpeg, labelPrompt))
 	if err != nil {
 		return models.RecognizedLabel{}, err
 	}
@@ -86,54 +88,50 @@ func (c *Client) RecognizeLabel(ctx context.Context, jpeg []byte) (models.Recogn
 	return out, nil
 }
 
-// generateJSON is the common path: open a client, configure the model for
-// JSON output against the given schema, call GenerateContent, extract the
-// text part. The client is closed at end of call — sessions are short.
+// imageContent builds a single user turn from a JPEG followed by its prompt.
+func imageContent(jpeg []byte, prompt string) []*genai.Content {
+	return []*genai.Content{
+		genai.NewContentFromParts([]*genai.Part{
+			genai.NewPartFromBytes(jpeg, "image/jpeg"),
+			genai.NewPartFromText(prompt),
+		}, genai.RoleUser),
+	}
+}
+
+// generateJSON is the common path: configure the model for JSON output
+// against the given schema, call GenerateContent, extract the text.
 func (c *Client) generateJSON(
 	ctx context.Context,
 	system string,
 	schema *genai.Schema,
-	parts ...genai.Part,
+	contents []*genai.Content,
 ) ([]byte, error) {
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	cl, err := genai.NewClient(callCtx, option.WithAPIKey(c.apiKey))
-	if err != nil {
-		return nil, fmt.Errorf("gemini client: %w", err)
+	config := &genai.GenerateContentConfig{
+		ResponseMIMEType: "application/json",
+		ResponseSchema:   schema,
 	}
-	defer cl.Close()
-
-	model := cl.GenerativeModel(c.model)
-	model.ResponseMIMEType = "application/json"
-	model.ResponseSchema = schema
 	if system != "" {
-		model.SystemInstruction = genai.NewUserContent(genai.Text(system))
+		config.SystemInstruction = &genai.Content{
+			Parts: []*genai.Part{genai.NewPartFromText(system)},
+		}
 	}
 
-	resp, err := model.GenerateContent(callCtx, parts...)
+	resp, err := c.gc.Models.GenerateContent(callCtx, c.model, contents, config)
 	if err != nil {
 		return nil, fmt.Errorf("gemini call: %w", err)
 	}
-	if resp.PromptFeedback != nil && resp.PromptFeedback.BlockReason != 0 {
+	if resp.PromptFeedback != nil && resp.PromptFeedback.BlockReason != "" {
 		return nil, fmt.Errorf("модель отклонила запрос: %s", resp.PromptFeedback.BlockReason)
 	}
-	if len(resp.Candidates) == 0 || resp.Candidates[0].Content == nil ||
-		len(resp.Candidates[0].Content.Parts) == 0 {
+
+	text := resp.Text()
+	if text == "" {
 		return nil, fmt.Errorf("пустой ответ модели")
 	}
-
-	// Gemini may split JSON across multiple Text parts.
-	var sb strings.Builder
-	for _, p := range resp.Candidates[0].Content.Parts {
-		if t, ok := p.(genai.Text); ok {
-			sb.WriteString(string(t))
-		}
-	}
-	if sb.Len() == 0 {
-		return nil, fmt.Errorf("нет текстового содержимого в ответе")
-	}
-	return []byte(sb.String()), nil
+	return []byte(text), nil
 }
 
 // toSchema converts our map[string]any (kept for legibility in diffs) into

@@ -39,11 +39,16 @@ func main() {
 	}
 	defer pool.Close()
 
-	gem := gemini.New(
+	gem, err := gemini.New(
+		ctx,
 		cfg.GeminiAPIKey,
 		cfg.GeminiModel,
 		time.Duration(cfg.PlanTimeout+30)*time.Second,
 	)
+	if err != nil {
+		logger.Error("gemini client", "err", err)
+		os.Exit(2)
+	}
 
 	planStore := &plan.Store{DB: pool}
 	planWorker := &plan.Worker{
