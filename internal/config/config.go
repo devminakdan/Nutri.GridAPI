@@ -21,7 +21,7 @@ func Load() (*Config, error) {
 		Port:             getEnv("PORT", "8080"),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
 		GeminiAPIKey:     os.Getenv("GEMINI_API_KEY"),
-		GeminiModel:      getEnv("GEMINI_MODEL", "gemini-1.5-flash"),
+		GeminiModel:      getEnv("GEMINI_MODEL", "gemini-3.5-flash"),
 		TokenSigningKey:  []byte(os.Getenv("TOKEN_SIGNING_KEY")),
 		RecognizeTimeout: getEnvInt("RECOGNIZE_TIMEOUT_SEC", 60),
 		PlanTimeout:      getEnvInt("PLAN_TIMEOUT_SEC", 180),
