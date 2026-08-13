@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: nutrigrid-production
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,10 +20,22 @@ jobs:
       - run: go vet ./...
       - run: go build ./...
 
-  deploy:
+  migrate:
     needs: test
     runs-on: ubuntu-latest
-    concurrency: deploy-nutrigrid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.1"
+      - name: Apply PostgreSQL migrations
+        run: go run github.com/pressly/goose/v3/cmd/goose@v3.24.1 -dir migrations postgres "$DATABASE_URL" up
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+
+  deploy:
+    needs: migrate
+    runs-on: ubuntu-latest
     steps:
       - run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
         env:

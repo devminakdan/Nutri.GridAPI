@@ -30,6 +30,10 @@ migrations/     goose SQL migrations
    go install github.com/pressly/goose/v3/cmd/goose@latest
    goose -dir migrations postgres "$DATABASE_URL" up
    ```
+
+   In GitHub Actions the same command runs automatically before every Render
+   deployment. Add the Neon pooled connection string as the repository secret
+   `NEON_DATABASE_URL` (Settings → Secrets and variables → Actions).
 4. Mint an invite for yourself:
    ```
    go run ./cmd/mint-invite -handle=denis
