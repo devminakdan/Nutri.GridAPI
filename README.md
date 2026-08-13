@@ -11,14 +11,16 @@ cmd/
   server/       long-running HTTP server (chi router)
   mint-invite/  CLI to create/rotate a user invite code
 internal/
-  auth/         bearer tokens (HMAC) + invite codes (bcrypt) + chi middleware
-  config/       env → typed config
-  db/           pgx pool
-  gemini/       google.golang.org/genai client — Plan / RecognizeDish / RecognizeLabel
-  plan/         request/response types, JSON schema, worker, store, validator
-  handlers/     HTTP handlers wired in cmd/server/main.go
-  models/       JSON DTOs shared across handlers
-migrations/     goose SQL migrations
+  auth/             bearer tokens (HMAC) + invite codes (bcrypt) + chi middleware
+  config/           env → typed config
+  db/               pgx pool
+  gemini/           google.golang.org/genai client — Plan / RecognizeDish / RecognizeLabel / AnalyzeMeal / AnalyzeWorkout
+  plan/             request/response types, JSON schema, worker, store, validator
+  mealanalysis/     request/response types, JSON schema, prompt, length clamp for meal analysis (no store — one-shot)
+  workoutanalysis/  request/response types, JSON schema, prompt, length clamp for workout analysis (no store — one-shot)
+  handlers/         HTTP handlers wired in cmd/server/main.go
+  models/           JSON DTOs shared across handlers
+migrations/         goose SQL migrations
 ```
 
 ## Local dev
@@ -84,6 +86,8 @@ Contract for the AI-facing endpoints lives in `../NutriGrid/docs/backend-contrac
 | GET    | /v1/plan/{planId}                       | –                             |
 | POST   | /v1/recognize/dish                      | multipart form field `image`  |
 | POST   | /v1/recognize/label                     | multipart form field `image`  |
+| POST   | /v1/meal/analyze                        | JSON: `mealanalysis.Request`  |
+| POST   | /v1/workout/analyze                     | JSON: `workoutanalysis.Request` |
 
 **Deferred recipe-sharing track** — bearer auth via `POST /v1/auth/exchange`.
 
@@ -100,6 +104,7 @@ Contract for the AI-facing endpoints lives in `../NutriGrid/docs/backend-contrac
 * **Restart safety**: goroutines die with the process. On startup a sweep marks any `pending` job older than 3 minutes as `failed`; the client sees a real error instead of polling forever.
 * **Validation**: the model's output is checked against `Targets` (kcal within slack) and the day-shape invariants from the contract. On mismatch the worker retries once, then fails with a message the user can read.
 * **Photos**: streamed into memory, forwarded to Gemini as `Blob` parts (`image/jpeg`), discarded. No disk, no S3. 8 MiB cap.
+* **Meal/workout analysis is synchronous and one-shot**: unlike plan, `/v1/meal/analyze` and `/v1/workout/analyze` answer directly (no 202/polling) and are not persisted server-side — the client saves the result and, by design, never re-requests it for the same meal/workout. No retry-on-invalid either; `mealanalysis.Clamp`/`workoutanalysis.Clamp` just hard-truncate an over-length model response instead.
 * **Schemas**: plain OpenAPI-subset (no `additionalProperties`, nullable via `"nullable": true`). See `internal/plan/prompt.go` and `internal/gemini/prompts.go`. Structured output is set via `ResponseMIMEType = "application/json"` + `ResponseSchema`.
 * **Single-tenant AI**: the contract does not carry user identity. Fine for personal use; if a second household ever hits the same URL they will collide on `week_start`.
 * **Sync (deferred track)**: `(user_id, local_id)` composite keys keep Room's autoinc IDs; soft-delete via `deleted_at`; recipe items replaced wholesale on push.

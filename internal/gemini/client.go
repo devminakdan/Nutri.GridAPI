@@ -12,8 +12,10 @@ import (
 
 	"google.golang.org/genai"
 
+	"github.com/danilminakov/nutrigrid-server/internal/mealanalysis"
 	"github.com/danilminakov/nutrigrid-server/internal/models"
 	"github.com/danilminakov/nutrigrid-server/internal/plan"
+	"github.com/danilminakov/nutrigrid-server/internal/workoutanalysis"
 )
 
 type Client struct {
@@ -84,6 +86,50 @@ func (c *Client) RecognizeLabel(ctx context.Context, jpeg []byte) (models.Recogn
 	var out models.RecognizedLabel
 	if err := json.Unmarshal(body, &out); err != nil {
 		return models.RecognizedLabel{}, fmt.Errorf("decode label: %w", err)
+	}
+	return out, nil
+}
+
+// AnalyzeMeal returns a short comment on an already-computed meal — the
+// model comments on the numbers the client already sent, it does not
+// recompute them. The caller (handlers.AnalyzeHandler) is responsible for
+// clamping the result to mealanalysis.CommentMaxLen before it reaches the
+// client; this method returns whatever the model produced.
+func (c *Client) AnalyzeMeal(ctx context.Context, req mealanalysis.Request) (string, error) {
+	schema, err := toSchema(mealanalysis.ResponseSchema())
+	if err != nil {
+		return "", fmt.Errorf("meal analysis schema: %w", err)
+	}
+	body, err := c.generateJSON(
+		ctx, mealanalysis.SystemPrompt(), schema, genai.Text(mealanalysis.BuildUserPrompt(req)),
+	)
+	if err != nil {
+		return "", err
+	}
+	var out mealanalysis.Response
+	if err := json.Unmarshal(body, &out); err != nil {
+		return "", fmt.Errorf("decode meal analysis: %w", err)
+	}
+	return out.Comment, nil
+}
+
+// AnalyzeWorkout returns a verdict plus up to three notes for a finished
+// workout, given each exercise's sets today and its recent history. The
+// caller is responsible for clamping the result via workoutanalysis.Clamp.
+func (c *Client) AnalyzeWorkout(ctx context.Context, req workoutanalysis.Request) (workoutanalysis.Response, error) {
+	schema, err := toSchema(workoutanalysis.ResponseSchema())
+	if err != nil {
+		return workoutanalysis.Response{}, fmt.Errorf("workout analysis schema: %w", err)
+	}
+	body, err := c.generateJSON(
+		ctx, workoutanalysis.SystemPrompt(), schema, genai.Text(workoutanalysis.BuildUserPrompt(req)),
+	)
+	if err != nil {
+		return workoutanalysis.Response{}, err
+	}
+	var out workoutanalysis.Response
+	if err := json.Unmarshal(body, &out); err != nil {
+		return workoutanalysis.Response{}, fmt.Errorf("decode workout analysis: %w", err)
 	}
 	return out, nil
 }
