@@ -4,27 +4,47 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
-	Port             string
-	DatabaseURL      string
-	GeminiAPIKey     string
-	GeminiModel      string
-	TokenSigningKey  []byte
-	RecognizeTimeout int // seconds
-	PlanTimeout      int // seconds — full generation budget per plan job
+	Port         string
+	DatabaseURL  string
+	GeminiAPIKey string
+	GeminiModel  string
+	// GeminiFallbackModels is tried, in order, after GeminiModel when a
+	// call to it returns 429 (quota exhausted) or 503 (overloaded) — see
+	// internal/gemini.Client.generateJSON. Defaults to the chain confirmed
+	// against this project's real, dashboard-checked per-model daily
+	// quotas (RPD): gemini-3.5-flash-lite (500), gemini-3.6-flash (20),
+	// gemini-3.7-flash (20) — roughly 540 fallback requests/day on top of
+	// GeminiModel's own 20.
+	GeminiFallbackModels []string
+	TokenSigningKey      []byte
+	RecognizeTimeout     int // seconds
+	PlanTimeout          int // seconds — full generation budget per plan job
+}
+
+// defaultGeminiFallbackModels is used when GEMINI_FALLBACK_MODELS is unset
+// or empty. Order and membership were confirmed by the project owner
+// against real per-model quotas on their GCP project — don't reorder or
+// substitute models here without the same kind of confirmation.
+var defaultGeminiFallbackModels = []string{
+	"gemini-3.5-flash-lite",
+	"gemini-3.6-flash",
+	"gemini-3.7-flash",
 }
 
 func Load() (*Config, error) {
 	c := &Config{
-		Port:             getEnv("PORT", "8080"),
-		DatabaseURL:      os.Getenv("DATABASE_URL"),
-		GeminiAPIKey:     os.Getenv("GEMINI_API_KEY"),
-		GeminiModel:      getEnv("GEMINI_MODEL", "gemini-3.5-flash"),
-		TokenSigningKey:  []byte(os.Getenv("TOKEN_SIGNING_KEY")),
-		RecognizeTimeout: getEnvInt("RECOGNIZE_TIMEOUT_SEC", 60),
-		PlanTimeout:      getEnvInt("PLAN_TIMEOUT_SEC", 180),
+		Port:                 getEnv("PORT", "8080"),
+		DatabaseURL:          os.Getenv("DATABASE_URL"),
+		GeminiAPIKey:         os.Getenv("GEMINI_API_KEY"),
+		GeminiModel:          getEnv("GEMINI_MODEL", "gemini-3.5-flash"),
+		GeminiFallbackModels: getEnvList("GEMINI_FALLBACK_MODELS", defaultGeminiFallbackModels),
+		TokenSigningKey:      []byte(os.Getenv("TOKEN_SIGNING_KEY")),
+		RecognizeTimeout:     getEnvInt("RECOGNIZE_TIMEOUT_SEC", 60),
+		PlanTimeout:          getEnvInt("PLAN_TIMEOUT_SEC", 180),
 	}
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
@@ -55,4 +75,26 @@ func getEnvInt(k string, def int) int {
 		}
 	}
 	return def
+}
+
+// getEnvList reads k as a comma-separated list, trimming whitespace around
+// each entry and dropping empty ones (so a stray trailing comma doesn't
+// produce a blank model name). Falls back to def when k is unset or ends up
+// empty after trimming.
+func getEnvList(k string, def []string) []string {
+	v := os.Getenv(k)
+	if v == "" {
+		return def
+	}
+	parts := strings.Split(v, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	if len(out) == 0 {
+		return def
+	}
+	return out
 }

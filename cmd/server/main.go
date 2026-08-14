@@ -39,10 +39,14 @@ func main() {
 	}
 	defer pool.Close()
 
+	// models[0] is the primary (GEMINI_MODEL); the rest are the
+	// GEMINI_FALLBACK_MODELS chain, tried in order on 429/503 — see
+	// internal/gemini.Client.generateJSON.
+	geminiModels := append([]string{cfg.GeminiModel}, cfg.GeminiFallbackModels...)
 	gem, err := gemini.New(
 		ctx,
 		cfg.GeminiAPIKey,
-		cfg.GeminiModel,
+		geminiModels,
 		time.Duration(cfg.PlanTimeout+30)*time.Second,
 	)
 	if err != nil {
