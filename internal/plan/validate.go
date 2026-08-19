@@ -26,7 +26,16 @@ func Validate(p WeekPlan) error {
 	const perDaySlack = 40
 	// The plan is an estimate. Targets are approximate, and cutting a plan
 	// because it lands 30 kcal below the min feels arbitrary — allow slack.
-	const totalSlack = 120
+	//
+	// Widened from 120: a single Targets range now has to cover a week that
+	// mixes rest-day and training-day kcal totals, which can legitimately
+	// sit a few hundred kcal apart (see Profile.KcalGoal vs
+	// TrainingKcalGoal). The prompt asks the model to size kcal_min/kcal_max
+	// to span both, but this is still one shared range rather than a
+	// genuine per-day-type range, so extra slack absorbs cases where the
+	// model anchors the range too tightly around one day type instead of
+	// rejecting an otherwise-correct plan.
+	const totalSlack = 300
 
 	for i, d := range p.Days {
 		want := weekStart.AddDate(0, 0, i).Format("2006-01-02")

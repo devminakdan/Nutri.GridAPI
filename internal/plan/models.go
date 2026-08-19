@@ -4,22 +4,31 @@
 package plan
 
 type Request struct {
-	WeekStart string    `json:"week_start"`
-	Profile   Profile   `json:"profile"`
-	Weight    []Point   `json:"weight"`
-	Nutrition Nutrition `json:"nutrition"`
-	Force     bool      `json:"force"`
+	WeekStart string  `json:"week_start"`
+	Profile   Profile `json:"profile"`
+	// TrainingDays is the subset of this week's 7 dates (ISO YYYY-MM-DD)
+	// the client has marked as training days. Always calendar-sourced on
+	// the client side, since a plan request is entirely about future dates.
+	TrainingDays []string  `json:"training_days"`
+	Weight       []Point   `json:"weight"`
+	Nutrition    Nutrition `json:"nutrition"`
+	Force        bool      `json:"force"`
 }
 
 type Profile struct {
-	Sex             string   `json:"sex"`
-	Age             int      `json:"age"`
-	HeightCm        int      `json:"height_cm"`
-	WeightKg        float64  `json:"weight_kg"`
-	GoalWeightKg    *float64 `json:"goal_weight_kg"`
-	ActivityFactor  float64  `json:"activity_factor"`
-	PaceKgPerWeek   float64  `json:"pace_kg_per_week"`
-	KcalGoal        int      `json:"kcal_goal"`
+	Sex            string   `json:"sex"`
+	Age            int      `json:"age"`
+	HeightCm       int      `json:"height_cm"`
+	WeightKg       float64  `json:"weight_kg"`
+	GoalWeightKg   *float64 `json:"goal_weight_kg"`
+	ActivityFactor float64  `json:"activity_factor"`
+	PaceKgPerWeek  float64  `json:"pace_kg_per_week"`
+	// KcalGoal is specifically the rest-day daily kcal target now that
+	// TrainingKcalGoal exists as a separate number — same field, same
+	// meaning it always had, just named more precisely.
+	KcalGoal int `json:"kcal_goal"`
+	// TrainingKcalGoal is the daily kcal target for training days.
+	TrainingKcalGoal int `json:"training_kcal_goal"`
 }
 
 type Point struct {

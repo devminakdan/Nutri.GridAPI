@@ -17,6 +17,12 @@ type Request struct {
 	MealTotals Totals `json:"meal_totals"`
 	DayTotals  Totals `json:"day_totals"`
 	DayGoal    Totals `json:"day_goal"`
+	// IsTrainingDay and WasTrainingYesterday describe the day Date belongs
+	// to — the day being analyzed, not literally "today". The client can
+	// request analysis for a past diary day, in which case both booleans
+	// are resolved relative to that date, not the real current date.
+	IsTrainingDay        bool `json:"is_training_day"`
+	WasTrainingYesterday bool `json:"was_training_yesterday"`
 }
 
 // Item is one already-computed food entry (grams × per-100g values, not the

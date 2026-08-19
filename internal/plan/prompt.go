@@ -20,10 +20,16 @@ const systemPrompt = `Ты помогаешь вести дневник пита
 
 План — ровно семь дней, начиная с указанной даты. Каждый приём пищи —
 отдельные ингредиенты списком строк, не одной строкой через запятую. Итоги
-дня — целые числа, не диапазоны. Приёмы с условием (например «только в
-тренировочный день») помечай непустым condition и не включай их в total_kcal.
+дня — целые числа, не диапазоны. Ниже в профиле даны две дневные нормы —
+для дня отдыха и для тренировочного дня — и список конкретных дат
+тренировочных дней на этой неделе. Используй именно эти данные, а не
+предположения: у дат из списка total_kcal ориентируй на тренировочную
+норму, у всех остальных дней недели — на норму дня отдыха. Приёмы, нужные
+только в тренировочный день (например, углеводная добавка до/после
+тренировки), помечай непустым condition и не включай их в total_kcal.
 
-Диапазоны targets задавай так, чтобы total_kcal каждого дня в них попадал.`
+Диапазоны targets задавай так, чтобы total_kcal каждого дня — и тренировочного,
+и дня отдыха — в них попадал.`
 
 // BuildUserPrompt renders the request into a compact Russian prompt.
 func BuildUserPrompt(req Request) string {
@@ -40,7 +46,16 @@ func BuildUserPrompt(req Request) string {
 	}
 	fmt.Fprintf(&b, "- коэффициент активности: %.3f\n", req.Profile.ActivityFactor)
 	fmt.Fprintf(&b, "- темп: %.2f кг/нед\n", req.Profile.PaceKgPerWeek)
-	fmt.Fprintf(&b, "- дневная норма: %d ккал\n\n", req.Profile.KcalGoal)
+	fmt.Fprintf(&b, "- дневная норма (день отдыха): %d ккал\n", req.Profile.KcalGoal)
+	fmt.Fprintf(&b, "- дневная норма (тренировочный день): %d ккал\n\n", req.Profile.TrainingKcalGoal)
+
+	if len(req.TrainingDays) > 0 {
+		fmt.Fprintln(&b, "Тренировочные дни на этой неделе:")
+		for _, d := range req.TrainingDays {
+			fmt.Fprintf(&b, "- %s\n", d)
+		}
+		b.WriteString("\n")
+	}
 
 	if len(req.Weight) > 0 {
 		fmt.Fprintln(&b, "Вес за последние недели:")
@@ -81,7 +96,7 @@ func ResponseSchema() map[string]any {
 	targets := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
-			"kcal_min":    num, "kcal_max": num,
+			"kcal_min": num, "kcal_max": num,
 			"protein_min": num, "protein_max": num,
 			"fat_min": num, "fat_max": num,
 			"carbs_min": num, "carbs_max": num,
