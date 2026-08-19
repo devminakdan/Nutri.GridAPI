@@ -19,6 +19,12 @@ const systemPrompt = `Ты комментируешь уже посчитанн�
 изменить в следующий раз — конкретика вместо общих фраз. Не повторяй цифры,
 которые пользователь и так видит на экране, — оценивай их.
 
+Тип дня: если день анализа или день до него — тренировочный, не считай
+недостатком то, что объясняется типом дня — например, меньше углеводов в
+день отдыха или больше калорий в тренировочный день — это норма, а не
+отклонение. Сравнивай факт с целью на день с поправкой на тип дня, а не
+одним и тем же шаблоном для любого дня.
+
 comment — одна короткая строка, не длиннее 120 символов.
 
 Возвращай строго тот JSON, который задан схемой ответа, без текста вокруг.`
@@ -48,6 +54,17 @@ func BuildUserPrompt(req Request) string {
 		req.Date, req.DayTotals.Kcal, req.DayTotals.ProteinG, req.DayTotals.FatG, req.DayTotals.CarbsG)
 	fmt.Fprintf(&b, "Цель на день: %.0f ккал, Б %.1f г, Ж %.1f г, У %.1f г\n",
 		req.DayGoal.Kcal, req.DayGoal.ProteinG, req.DayGoal.FatG, req.DayGoal.CarbsG)
+
+	if req.IsTrainingDay {
+		b.WriteString("Сегодня тренировочный день.\n")
+	} else {
+		b.WriteString("Сегодня день отдыха.\n")
+	}
+	if req.WasTrainingYesterday {
+		b.WriteString("Вчера был тренировочный день.\n")
+	} else {
+		b.WriteString("Вчера был день отдыха.\n")
+	}
 
 	return b.String()
 }
