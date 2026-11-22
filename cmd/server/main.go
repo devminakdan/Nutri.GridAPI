@@ -44,6 +44,7 @@ func main() {
 	syncH := &handlers.SyncHandler{DB: pool}
 	profileH := &handlers.ProfileHandler{DB: pool}
 	logH := &handlers.LogHandler{Store: dailylogStore}
+	weightH := &handlers.WeightHandler{DB: pool}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -61,6 +62,8 @@ func main() {
 
 		r.Post("/v1/sync/push", syncH.Push)
 		r.Post("/v1/log/push", logH.Push)
+		r.Post("/v1/weight", weightH.Create)
+		r.Get("/v1/weight/latest", weightH.Latest)
 		r.Get("/v1/profile/{handle}", profileH.Get)
 		r.Get("/v1/profile/{handle}/recipe/{localId}", profileH.Recipe)
 	})

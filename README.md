@@ -79,6 +79,8 @@ off a push; the Actions job is the only trigger.
 | POST   | /v1/auth/exchange                     | –      | JSON invite code |
 | POST   | /v1/sync/push                         | bearer | Products and recipes |
 | POST   | /v1/log/push                          | bearer | Workout and meal logs |
+| POST   | /v1/weight                            | bearer | Body-weight measurement |
+| GET    | /v1/weight/latest                     | bearer | Latest body-weight measurement |
 | GET    | /v1/profile/{handle}                  | bearer | – |
 | GET    | /v1/profile/{handle}/recipe/{localId} | bearer | – |
 
