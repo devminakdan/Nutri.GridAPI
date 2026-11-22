@@ -1,6 +1,6 @@
 # nutrigrid-server
 
-Backend for the NutriGrid Android app. Runs the weekly-plan generation and photo recognition against **Gemini** (Google Generative AI), and hosts user profiles / published recipes on top of Neon Postgres.
+Backend for the NutriGrid Android app. Provides meal analysis via **Gemini** (Google Generative AI), user profiles / published recipes, and durable workout and meal logs on Neon Postgres.
 
 HTTP routing is [chi](https://github.com/go-chi/chi); the mount table in `cmd/server/main.go` is the single source of truth for which endpoints are open and which sit behind shared-secret or bearer authentication.
 
@@ -14,10 +14,8 @@ internal/
   auth/             bearer tokens (HMAC) + invite codes (bcrypt) + chi middleware
   config/           env → typed config
   db/               pgx pool
-  gemini/           google.golang.org/genai client — Plan / RecognizeDish / RecognizeLabel / AnalyzeMeal / AnalyzeWorkout
-  plan/             request/response types, JSON schema, worker, store, validator
+  gemini/           google.golang.org/genai client for meal analysis
   mealanalysis/     request/response types, JSON schema, prompt, length clamp for meal analysis (no store — one-shot)
-  workoutanalysis/  request/response types, JSON schema, prompt, length clamp for workout analysis (no store — one-shot)
   dailylog/         durable per-user workout/meal logs, pushed from the Android app (store + models)
   handlers/         HTTP handlers wired in cmd/server/main.go
   models/           JSON DTOs shared across handlers
@@ -73,25 +71,17 @@ off a push; the Actions job is the only trigger.
 **Free-tier notes:**
 * The instance spins down after 15 min with no inbound traffic; the next request cold-starts in 30–60s.
   There's no free equivalent of Fly's `min_machines_running = 1`.
-* If Render restarts the instance mid plan-generation, the in-memory goroutine dies the same way it would
-  on a Fly machine stop. The existing stale-job sweep (`plan/store.go`, 3 min) already turns that into a
-  clean `failed` status instead of a stuck `pending` — no code changes needed for the move.
 
 ## Endpoints
 
-Contract for the AI-facing endpoints lives in `../NutriGrid/docs/backend-contract.md`.
+The meal-analysis request and response types are defined in `internal/mealanalysis`.
 
 **AI endpoints** — no user identity, gated by a single shared `X-Api-Key` header (`AI_SHARED_SECRET`) instead of a bearer token. `/healthz` is the one exception (Render's health check hits it with no headers at all).
 
-| method | path                                    | auth        | body                          |
-|--------|-----------------------------------------|-------------|-------------------------------|
-| GET    | /healthz                                | –           | –                             |
-| POST   | /v1/plan/week                           | X-Api-Key   | JSON: `PlanRequest`           |
-| GET    | /v1/plan/{planId}                       | X-Api-Key   | –                             |
-| POST   | /v1/recognize/dish                      | X-Api-Key   | multipart form field `image`  |
-| POST   | /v1/recognize/label                     | X-Api-Key   | multipart form field `image`  |
-| POST   | /v1/meal/analyze                        | X-Api-Key   | JSON: `mealanalysis.Request`  |
-| POST   | /v1/workout/analyze                     | X-Api-Key   | JSON: `workoutanalysis.Request` |
+| method | path             | auth      | body                         |
+|--------|------------------|-----------|------------------------------|
+| GET    | /healthz         | –         | –                            |
+| POST   | /v1/meal/analyze | X-Api-Key | JSON: `mealanalysis.Request` |
 
 **Deferred recipe-sharing track** — bearer auth via `POST /v1/auth/exchange`.
 
@@ -105,13 +95,8 @@ Contract for the AI-facing endpoints lives in `../NutriGrid/docs/backend-contrac
 
 ## Design notes
 
-* **Plan generation is async**: POST returns 202 with a ULID immediately; a detached goroutine calls Anthropic and stores the result. Client polls GET every 2 s until `ready` or `failed`. Idempotency is keyed on `week_start` — second POST returns the existing planId unless `force: true`.
-* **Restart safety**: goroutines die with the process. On startup a sweep marks any `pending` job older than 3 minutes as `failed`; the client sees a real error instead of polling forever.
-* **Validation**: the model's output is checked against `Targets` (kcal within slack) and the day-shape invariants from the contract. On mismatch the worker retries once, then fails with a message the user can read.
-* **Photos**: streamed into memory, forwarded to Gemini as `Blob` parts (`image/jpeg`), discarded. No disk, no S3. 8 MiB cap.
-* **Meal/workout analysis is synchronous and one-shot**: unlike plan, `/v1/meal/analyze` and `/v1/workout/analyze` answer directly (no 202/polling) and are not persisted server-side — the client saves the result and, by design, never re-requests it for the same meal/workout. No retry-on-invalid either; `mealanalysis.Clamp`/`workoutanalysis.Clamp` just hard-truncate an over-length model response instead.
-* **Schemas**: plain OpenAPI-subset (no `additionalProperties`, nullable via `"nullable": true`). See `internal/plan/prompt.go` and `internal/gemini/prompts.go`. Structured output is set via `ResponseMIMEType = "application/json"` + `ResponseSchema`.
-* **Single-tenant AI**: the contract does not carry user identity. Fine for personal use; if a second household ever hits the same URL they will collide on `week_start`.
+* **Meal analysis is synchronous and one-shot**: `/v1/meal/analyze` returns a comment directly and does not persist the result; the Android client stores it. `mealanalysis.Clamp` truncates an over-length model response.
+* **Schema**: meal analysis uses a structured JSON schema (`ResponseMIMEType = "application/json"` + `ResponseSchema`) defined in `internal/mealanalysis/prompt.go`.
 * **Sync (deferred track)**: `(user_id, local_id)` composite keys keep Room's autoinc IDs; soft-delete via `deleted_at`; recipe items replaced wholesale on push.
 * **Daily logs (`internal/dailylog`)**: workouts and meals are pushed from the Android app via `/v1/log/push`, using the same `(user_id, local_id)` upsert and soft-delete convention as recipe sync.
 * **AI routes are shared-secret, not bearer**: this repo is public, and `render.yaml`'s `name:` field makes the Render URL predictable — `X-Api-Key` (`AI_SHARED_SECRET`, `internal/auth.RequireSharedSecret`) exists to stop a stranger who finds the URL from burning Gemini quota on the AI endpoints, which otherwise carry no identity to gate on. The `keep-alive` GitHub Actions workflow pings the URL from a secret (`SERVER_URL`) rather than putting it directly in the workflow file.

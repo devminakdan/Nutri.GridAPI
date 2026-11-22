@@ -12,10 +12,8 @@ services:
     envVars:
       - key: GEMINI_MODEL
         value: gemini-3.5-flash
-      - key: RECOGNIZE_TIMEOUT_SEC
+      - key: GEMINI_TIMEOUT_SEC
         value: "60"
-      - key: PLAN_TIMEOUT_SEC
-        value: "180"
       # Secrets — filled in via the Render dashboard on first Blueprint sync,
       # not stored here. Same values as .env.example.
       - key: DATABASE_URL
@@ -24,7 +22,7 @@ services:
         sync: false
       - key: TOKEN_SIGNING_KEY
         sync: false
-      # Shared X-Api-Key for the AI-track routes (internal/auth.RequireSharedSecret)
+      # Shared X-Api-Key for meal analysis (/v1/meal/analyze).
       # — openssl rand -base64 32.
       - key: AI_SHARED_SECRET
         sync: false

@@ -1,7 +1,7 @@
 // Package mealanalysis owns the request/response DTOs for
 // POST /v1/meal/analyze. Field names and casing (snake_case) match the
 // Kotlin data classes in the Android client, same convention as
-// internal/plan and internal/models — not the camelCase used by the
+// internal/models — not the camelCase used by the
 // recipe-sharing endpoints.
 //
 // There is no store.go or worker.go here on purpose: the endpoint is

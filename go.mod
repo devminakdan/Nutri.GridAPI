@@ -6,7 +6,6 @@ require (
 	github.com/go-chi/chi/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
-	github.com/oklog/ulid/v2 v2.1.2
 	golang.org/x/crypto v0.55.0
 	google.golang.org/genai v1.68.0
 )

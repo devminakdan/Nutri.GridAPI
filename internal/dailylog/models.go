@@ -1,6 +1,5 @@
 // Package dailylog stores the durable, per-user record of logged workouts
-// and meals that the AI-analysis endpoints (internal/workoutanalysis,
-// internal/mealanalysis) never persisted. Same push/upsert convention as the
+// and meals. Same push/upsert convention as the
 // recipe-sharing sync in internal/handlers/sync.go: (user_id, local_id)
 // composite key, soft-delete via deleted_at, last-write-wins on updated_at.
 package dailylog
@@ -11,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/danilminakov/nutrigrid-server/internal/mealanalysis"
-	"github.com/danilminakov/nutrigrid-server/internal/workoutanalysis"
 )
 
 // Workout is one logged session.
@@ -25,15 +23,21 @@ type Workout struct {
 	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
 }
 
-// Exercise is workoutanalysis.Exercise minus History: a log row records what
-// was actually done, not the historical context, since that context is
-// itself derived from other stored rows when needed.
+// SetLog is one recorded set. The fields populated depend on the exercise kind.
+type SetLog struct {
+	WeightKg *float64 `json:"weight_kg,omitempty"`
+	Reps     *int     `json:"reps,omitempty"`
+	Seconds  *int     `json:"seconds,omitempty"`
+	Meters   *float64 `json:"meters,omitempty"`
+}
+
+// Exercise is one exercise in a logged workout.
 type Exercise struct {
-	Name        string                   `json:"name"`
-	MuscleGroup string                   `json:"muscle_group"`
-	Equipment   string                   `json:"equipment"`
-	Kind        string                   `json:"kind"`
-	Sets        []workoutanalysis.SetLog `json:"sets"`
+	Name        string   `json:"name"`
+	MuscleGroup string   `json:"muscle_group"`
+	Equipment   string   `json:"equipment"`
+	Kind        string   `json:"kind"`
+	Sets        []SetLog `json:"sets"`
 }
 
 // Meal is one logged meal entry (one BREAKFAST/LUNCH/DINNER/SNACK on one date).

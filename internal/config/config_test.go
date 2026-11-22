@@ -33,7 +33,7 @@ func TestGetEnvList(t *testing.T) {
 }
 
 // setRequiredEnv sets exactly the env vars Load() requires to succeed, plus
-// GEMINI_MODEL and GEMINI_FALLBACK_MODELS cleared to "" so ambient
+// GEMINI_MODEL, GEMINI_FALLBACK_MODELS and GEMINI_TIMEOUT_SEC cleared to "" so ambient
 // environment variables in the test runner's shell can't leak into the
 // assertions below.
 func setRequiredEnv(t *testing.T) {
@@ -44,6 +44,7 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("AI_SHARED_SECRET", "test-shared-secret")
 	t.Setenv("GEMINI_MODEL", "")
 	t.Setenv("GEMINI_FALLBACK_MODELS", "")
+	t.Setenv("GEMINI_TIMEOUT_SEC", "")
 }
 
 func TestLoad_DefaultGeminiModelChain(t *testing.T) {
@@ -56,6 +57,9 @@ func TestLoad_DefaultGeminiModelChain(t *testing.T) {
 
 	if cfg.GeminiModel != "gemini-3.5-flash" {
 		t.Errorf("GeminiModel = %q, want %q (default primary)", cfg.GeminiModel, "gemini-3.5-flash")
+	}
+	if cfg.GeminiTimeout != 60 {
+		t.Errorf("GeminiTimeout = %d, want 60 seconds", cfg.GeminiTimeout)
 	}
 	want := []string{"gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash"}
 	if !slices.Equal(cfg.GeminiFallbackModels, want) {

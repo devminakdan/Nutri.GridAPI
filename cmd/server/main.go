@@ -19,7 +19,6 @@ import (
 	"github.com/danilminakov/nutrigrid-server/internal/db"
 	"github.com/danilminakov/nutrigrid-server/internal/gemini"
 	"github.com/danilminakov/nutrigrid-server/internal/handlers"
-	"github.com/danilminakov/nutrigrid-server/internal/plan"
 )
 
 func main() {
@@ -48,23 +47,11 @@ func main() {
 		ctx,
 		cfg.GeminiAPIKey,
 		geminiModels,
-		time.Duration(cfg.PlanTimeout+30)*time.Second,
+		time.Duration(cfg.GeminiTimeout)*time.Second,
 	)
 	if err != nil {
 		logger.Error("gemini client", "err", err)
 		os.Exit(2)
-	}
-
-	planStore := &plan.Store{DB: pool}
-	planWorker := &plan.Worker{
-		Store:   planStore,
-		Gen:     gem,
-		Timeout: time.Duration(cfg.PlanTimeout) * time.Second,
-	}
-	if n, err := planStore.SweepStale(ctx, 3*time.Minute); err != nil {
-		logger.Warn("plan: sweep on startup failed", "err", err)
-	} else if n > 0 {
-		logger.Info("plan: reaped stale pending jobs", "count", n)
 	}
 
 	dailylogStore := &dailylog.Store{DB: pool}
@@ -72,8 +59,6 @@ func main() {
 	authH := &handlers.AuthHandler{DB: pool, SigningKey: cfg.TokenSigningKey}
 	syncH := &handlers.SyncHandler{DB: pool}
 	profileH := &handlers.ProfileHandler{DB: pool}
-	recH := &handlers.RecognizeHandler{Gemini: gem}
-	planH := &handlers.PlanHandler{Store: planStore, Worker: planWorker}
 	analyzeH := &handlers.AnalyzeHandler{Gemini: gem}
 	logH := &handlers.LogHandler{Store: dailylogStore}
 
@@ -86,21 +71,11 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// ─── AI (per docs/backend-contract.md, shared-secret via X-Api-Key —
-	// no user identity here, so a bearer token doesn't fit) ─────────────────
+	// ─── Meal analysis (shared-secret via X-Api-Key; no user identity) ────────
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireSharedSecret(cfg.AISharedSecret))
 
-		r.Route("/v1/plan", func(r chi.Router) {
-			r.Post("/week", planH.Start)
-			r.Get("/{planId}", planH.Status)
-		})
-		r.Route("/v1/recognize", func(r chi.Router) {
-			r.Post("/dish", recH.Dish)
-			r.Post("/label", recH.Label)
-		})
 		r.Post("/v1/meal/analyze", analyzeH.Meal)
-		r.Post("/v1/workout/analyze", analyzeH.Workout)
 	})
 
 	// ─── Recipe sharing (deferred track, bearer auth) ───────────────────────
@@ -118,9 +93,8 @@ func main() {
 		Addr:              ":" + cfg.Port,
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
-		// /v1/recognize/* is the longest synchronous request; /v1/plan/week
-		// returns 202 immediately, real work runs in a detached goroutine.
-		WriteTimeout: time.Duration(cfg.RecognizeTimeout+15) * time.Second,
+		// Leave a small response-writing margin beyond the Gemini request budget.
+		WriteTimeout: time.Duration(cfg.GeminiTimeout+15) * time.Second,
 		IdleTimeout:  120 * time.Second,
 	}
 

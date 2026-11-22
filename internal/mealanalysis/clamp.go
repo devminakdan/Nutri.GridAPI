@@ -6,10 +6,9 @@ import "strings"
 const CommentMaxLen = 120
 
 // Clamp enforces CommentMaxLen as a safety net against a model that ignores
-// the prompt's and schema's length hints. Unlike internal/plan there is no
-// retry-on-invalid here — the button is one-shot, so we truncate instead of
-// calling Gemini again. Counted in runes so a multibyte Cyrillic character
-// is never cut in half.
+// the prompt's and schema's length hints. The endpoint is one-shot, so we
+// truncate instead of retrying. Counted in runes so a multibyte Cyrillic
+// character is never cut in half.
 func Clamp(comment string) string {
 	c := strings.TrimSpace(comment)
 	r := []rune(c)

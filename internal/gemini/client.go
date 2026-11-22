@@ -1,7 +1,4 @@
-// Package gemini wraps google.golang.org/genai for the two request shapes
-// the app needs: photo → structured JSON, and text prompt → structured
-// JSON. Schemas are plain OpenAPI objects (see internal/plan for the plan
-// schema).
+// Package gemini wraps google.golang.org/genai for structured text analysis.
 package gemini
 
 import (
@@ -17,9 +14,6 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/danilminakov/nutrigrid-server/internal/mealanalysis"
-	"github.com/danilminakov/nutrigrid-server/internal/models"
-	"github.com/danilminakov/nutrigrid-server/internal/plan"
-	"github.com/danilminakov/nutrigrid-server/internal/workoutanalysis"
 )
 
 // generateFn issues one GenerateContent call against exactly one model. It
@@ -71,58 +65,6 @@ func New(ctx context.Context, apiKey string, models []string, timeout time.Durat
 	return &Client{gc: gc, models: models, timeout: timeout, generate: gc.Models.GenerateContent}, nil
 }
 
-// Plan generates a WeekPlan from a Request using structured output.
-func (c *Client) Plan(ctx context.Context, req plan.Request) (plan.WeekPlan, error) {
-	schema, err := toSchema(plan.ResponseSchema())
-	if err != nil {
-		return plan.WeekPlan{}, fmt.Errorf("plan schema: %w", err)
-	}
-
-	body, err := c.generateJSON(ctx, plan.SystemPrompt(), schema, genai.Text(plan.BuildUserPrompt(req)))
-	if err != nil {
-		return plan.WeekPlan{}, err
-	}
-	var out plan.WeekPlan
-	if err := json.Unmarshal(body, &out); err != nil {
-		return plan.WeekPlan{}, fmt.Errorf("decode plan: %w", err)
-	}
-	return out, nil
-}
-
-// RecognizeDish returns items visible on a plate.
-func (c *Client) RecognizeDish(ctx context.Context, jpeg []byte) (models.RecognizedDish, error) {
-	schema, err := toSchema(dishSchema())
-	if err != nil {
-		return models.RecognizedDish{}, err
-	}
-	body, err := c.generateJSON(ctx, "", schema, imageContent(jpeg, dishPrompt))
-	if err != nil {
-		return models.RecognizedDish{}, err
-	}
-	var out models.RecognizedDish
-	if err := json.Unmarshal(body, &out); err != nil {
-		return models.RecognizedDish{}, fmt.Errorf("decode dish: %w", err)
-	}
-	return out, nil
-}
-
-// RecognizeLabel reads a nutrition table from a package photo.
-func (c *Client) RecognizeLabel(ctx context.Context, jpeg []byte) (models.RecognizedLabel, error) {
-	schema, err := toSchema(labelSchema())
-	if err != nil {
-		return models.RecognizedLabel{}, err
-	}
-	body, err := c.generateJSON(ctx, "", schema, imageContent(jpeg, labelPrompt))
-	if err != nil {
-		return models.RecognizedLabel{}, err
-	}
-	var out models.RecognizedLabel
-	if err := json.Unmarshal(body, &out); err != nil {
-		return models.RecognizedLabel{}, fmt.Errorf("decode label: %w", err)
-	}
-	return out, nil
-}
-
 // AnalyzeMeal returns a short comment on an already-computed meal — the
 // model comments on the numbers the client already sent, it does not
 // recompute them. The caller (handlers.AnalyzeHandler) is responsible for
@@ -146,43 +88,9 @@ func (c *Client) AnalyzeMeal(ctx context.Context, req mealanalysis.Request) (str
 	return out.Comment, nil
 }
 
-// AnalyzeWorkout returns a verdict plus up to three notes for a finished
-// workout, given each exercise's sets today and its recent history. The
-// caller is responsible for clamping the result via workoutanalysis.Clamp.
-func (c *Client) AnalyzeWorkout(ctx context.Context, req workoutanalysis.Request) (workoutanalysis.Response, error) {
-	schema, err := toSchema(workoutanalysis.ResponseSchema())
-	if err != nil {
-		return workoutanalysis.Response{}, fmt.Errorf("workout analysis schema: %w", err)
-	}
-	body, err := c.generateJSON(
-		ctx, workoutanalysis.SystemPrompt(), schema, genai.Text(workoutanalysis.BuildUserPrompt(req)),
-	)
-	if err != nil {
-		return workoutanalysis.Response{}, err
-	}
-	var out workoutanalysis.Response
-	if err := json.Unmarshal(body, &out); err != nil {
-		return workoutanalysis.Response{}, fmt.Errorf("decode workout analysis: %w", err)
-	}
-	return out, nil
-}
-
-// imageContent builds a single user turn from a JPEG followed by its prompt.
-func imageContent(jpeg []byte, prompt string) []*genai.Content {
-	return []*genai.Content{
-		genai.NewContentFromParts([]*genai.Part{
-			genai.NewPartFromBytes(jpeg, "image/jpeg"),
-			genai.NewPartFromText(prompt),
-		}, genai.RoleUser),
-	}
-}
-
-// generateJSON is the common path for all five AI endpoints: configure the
-// model for JSON output against the given schema, call GenerateContent,
-// extract the text. Since every endpoint (plan, recognize/dish,
-// recognize/label, meal/analyze, workout/analyze) routes through this one
-// method, the retry/fallback behavior below covers all of them without any
-// per-handler changes.
+// generateJSON configures the model for JSON output against the given
+// schema, calls GenerateContent, and extracts the text. The meal-analysis
+// endpoint uses this common path and its retry/fallback behavior.
 //
 // It tries c.models in order within a single call. A 429 (quota exhausted)
 // or 503 (model overloaded) on the current model moves on to the next one,
@@ -196,7 +104,7 @@ func imageContent(jpeg []byte, prompt string) []*genai.Content {
 // Timeout budget: c.timeout is the total budget for the whole chain, not a
 // fresh timeout per model attempt. Resetting a full timeout for each of up
 // to len(c.models) attempts could multiply worst-case latency accordingly
-// and blow past the HTTP server's WriteTimeout (RecognizeTimeout+15s in
+// and blow past the HTTP server's WriteTimeout (GeminiTimeout+15s in
 // cmd/server/main.go), turning a clean 502 into a broken connection
 // instead. A single shared deadline bounds total latency to c.timeout
 // regardless of how many models are tried. The typical case is unaffected:

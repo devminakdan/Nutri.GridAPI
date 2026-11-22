@@ -21,11 +21,9 @@ type Config struct {
 	// GeminiModel's own 20.
 	GeminiFallbackModels []string
 	TokenSigningKey      []byte
-	RecognizeTimeout     int // seconds
-	PlanTimeout          int // seconds — full generation budget per plan job
-	// AISharedSecret gates the AI-track routes (/v1/plan/*, /v1/recognize/*,
-	// /v1/meal/analyze, /v1/workout/analyze) via internal/auth.RequireSharedSecret.
-	// Those routes carry no user identity (single-tenant AI, see README), so
+	GeminiTimeout        int // seconds — total timeout budget for one Gemini request
+	// AISharedSecret gates /v1/meal/analyze via internal/auth.RequireSharedSecret.
+	// The route carries no user identity, so
 	// a bearer token doesn't fit — this is a single shared X-Api-Key value
 	// instead, just enough to stop a stranger who finds the URL from
 	// spending Gemini quota.
@@ -50,8 +48,7 @@ func Load() (*Config, error) {
 		GeminiModel:          getEnv("GEMINI_MODEL", "gemini-3.5-flash"),
 		GeminiFallbackModels: getEnvList("GEMINI_FALLBACK_MODELS", defaultGeminiFallbackModels),
 		TokenSigningKey:      []byte(os.Getenv("TOKEN_SIGNING_KEY")),
-		RecognizeTimeout:     getEnvInt("RECOGNIZE_TIMEOUT_SEC", 60),
-		PlanTimeout:          getEnvInt("PLAN_TIMEOUT_SEC", 180),
+		GeminiTimeout:        getEnvInt("GEMINI_TIMEOUT_SEC", 60),
 		AISharedSecret:       os.Getenv("AI_SHARED_SECRET"),
 	}
 	if c.DatabaseURL == "" {
