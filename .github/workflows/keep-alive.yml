@@ -1,0 +1,19 @@
+name: keep-alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      # SERVER_URL is passed via env, not inlined into the run string, so it
+      # never appears in the rendered command — only GitHub's own secret
+      # masking stands between it and the log either way, but this keeps the
+      # workflow file itself clean of it too.
+      - name: Ping /healthz to keep the Render free-tier instance awake
+        run: curl -fsS --max-time 90 "$SERVER_URL/healthz"
+        env:
+          SERVER_URL: ${{ secrets.SERVER_URL }}

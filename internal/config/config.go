@@ -23,6 +23,13 @@ type Config struct {
 	TokenSigningKey      []byte
 	RecognizeTimeout     int // seconds
 	PlanTimeout          int // seconds — full generation budget per plan job
+	// AISharedSecret gates the AI-track routes (/v1/plan/*, /v1/recognize/*,
+	// /v1/meal/analyze, /v1/workout/analyze) via internal/auth.RequireSharedSecret.
+	// Those routes carry no user identity (single-tenant AI, see README), so
+	// a bearer token doesn't fit — this is a single shared X-Api-Key value
+	// instead, just enough to stop a stranger who finds the URL from
+	// spending Gemini quota.
+	AISharedSecret string
 }
 
 // defaultGeminiFallbackModels is used when GEMINI_FALLBACK_MODELS is unset
@@ -45,6 +52,7 @@ func Load() (*Config, error) {
 		TokenSigningKey:      []byte(os.Getenv("TOKEN_SIGNING_KEY")),
 		RecognizeTimeout:     getEnvInt("RECOGNIZE_TIMEOUT_SEC", 60),
 		PlanTimeout:          getEnvInt("PLAN_TIMEOUT_SEC", 180),
+		AISharedSecret:       os.Getenv("AI_SHARED_SECRET"),
 	}
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
@@ -52,11 +60,14 @@ func Load() (*Config, error) {
 	if c.GeminiAPIKey == "" {
 		return nil, fmt.Errorf("GEMINI_API_KEY is required")
 	}
-	// TOKEN_SIGNING_KEY is only used by the deferred sync/profile routes.
-	// It stays required so that the auth surface can't be silently disabled
-	// by dropping an env var; when we split deployments we can gate this.
+	// TOKEN_SIGNING_KEY backs every bearer token for sync/profile routes. It
+	// stays required so the auth surface can't be silently disabled by
+	// dropping an env var.
 	if len(c.TokenSigningKey) < 32 {
 		return nil, fmt.Errorf("TOKEN_SIGNING_KEY must be at least 32 bytes")
+	}
+	if c.AISharedSecret == "" {
+		return nil, fmt.Errorf("AI_SHARED_SECRET is required")
 	}
 	return c, nil
 }

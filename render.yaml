@@ -24,3 +24,7 @@ services:
         sync: false
       - key: TOKEN_SIGNING_KEY
         sync: false
+      # Shared X-Api-Key for the AI-track routes (internal/auth.RequireSharedSecret)
+      # — openssl rand -base64 32.
+      - key: AI_SHARED_SECRET
+        sync: false

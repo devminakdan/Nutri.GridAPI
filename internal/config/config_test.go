@@ -41,6 +41,7 @@ func setRequiredEnv(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://example/db")
 	t.Setenv("GEMINI_API_KEY", "test-key")
 	t.Setenv("TOKEN_SIGNING_KEY", strings.Repeat("k", 32))
+	t.Setenv("AI_SHARED_SECRET", "test-shared-secret")
 	t.Setenv("GEMINI_MODEL", "")
 	t.Setenv("GEMINI_FALLBACK_MODELS", "")
 }

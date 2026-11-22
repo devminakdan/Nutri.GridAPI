@@ -15,6 +15,7 @@ import (
 
 	"github.com/danilminakov/nutrigrid-server/internal/auth"
 	"github.com/danilminakov/nutrigrid-server/internal/config"
+	"github.com/danilminakov/nutrigrid-server/internal/dailylog"
 	"github.com/danilminakov/nutrigrid-server/internal/db"
 	"github.com/danilminakov/nutrigrid-server/internal/gemini"
 	"github.com/danilminakov/nutrigrid-server/internal/handlers"
@@ -66,12 +67,15 @@ func main() {
 		logger.Info("plan: reaped stale pending jobs", "count", n)
 	}
 
+	dailylogStore := &dailylog.Store{DB: pool}
+
 	authH := &handlers.AuthHandler{DB: pool, SigningKey: cfg.TokenSigningKey}
 	syncH := &handlers.SyncHandler{DB: pool}
 	profileH := &handlers.ProfileHandler{DB: pool}
 	recH := &handlers.RecognizeHandler{Gemini: gem}
 	planH := &handlers.PlanHandler{Store: planStore, Worker: planWorker}
 	analyzeH := &handlers.AnalyzeHandler{Gemini: gem}
+	logH := &handlers.LogHandler{Store: dailylogStore}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -82,19 +86,22 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// ─── AI (open, per docs/backend-contract.md) ────────────────────────────
-	// The client does not send an Authorization header for these. Add a
-	// rate-limit or shared-secret before exposing publicly.
-	r.Route("/v1/plan", func(r chi.Router) {
-		r.Post("/week", planH.Start)
-		r.Get("/{planId}", planH.Status)
+	// ─── AI (per docs/backend-contract.md, shared-secret via X-Api-Key —
+	// no user identity here, so a bearer token doesn't fit) ─────────────────
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireSharedSecret(cfg.AISharedSecret))
+
+		r.Route("/v1/plan", func(r chi.Router) {
+			r.Post("/week", planH.Start)
+			r.Get("/{planId}", planH.Status)
+		})
+		r.Route("/v1/recognize", func(r chi.Router) {
+			r.Post("/dish", recH.Dish)
+			r.Post("/label", recH.Label)
+		})
+		r.Post("/v1/meal/analyze", analyzeH.Meal)
+		r.Post("/v1/workout/analyze", analyzeH.Workout)
 	})
-	r.Route("/v1/recognize", func(r chi.Router) {
-		r.Post("/dish", recH.Dish)
-		r.Post("/label", recH.Label)
-	})
-	r.Post("/v1/meal/analyze", analyzeH.Meal)
-	r.Post("/v1/workout/analyze", analyzeH.Workout)
 
 	// ─── Recipe sharing (deferred track, bearer auth) ───────────────────────
 	r.Post("/v1/auth/exchange", authH.Exchange)
@@ -102,6 +109,7 @@ func main() {
 		r.Use(auth.Middleware(cfg.TokenSigningKey))
 
 		r.Post("/v1/sync/push", syncH.Push)
+		r.Post("/v1/log/push", logH.Push)
 		r.Get("/v1/profile/{handle}", profileH.Get)
 		r.Get("/v1/profile/{handle}/recipe/{localId}", profileH.Recipe)
 	})
