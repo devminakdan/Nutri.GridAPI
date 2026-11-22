@@ -10,19 +10,9 @@ services:
     # pass) via this service's Deploy Hook, not on every push.
     autoDeploy: false
     envVars:
-      - key: GEMINI_MODEL
-        value: gemini-3.5-flash
-      - key: GEMINI_TIMEOUT_SEC
-        value: "60"
       # Secrets — filled in via the Render dashboard on first Blueprint sync,
       # not stored here. Same values as .env.example.
       - key: DATABASE_URL
         sync: false
-      - key: GEMINI_API_KEY
-        sync: false
       - key: TOKEN_SIGNING_KEY
-        sync: false
-      # Shared X-Api-Key for meal analysis (/v1/meal/analyze).
-      # — openssl rand -base64 32.
-      - key: AI_SHARED_SECRET
         sync: false

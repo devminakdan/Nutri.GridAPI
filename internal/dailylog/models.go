@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/danilminakov/nutrigrid-server/internal/mealanalysis"
 )
 
 // Workout is one logged session.
@@ -40,14 +38,33 @@ type Exercise struct {
 	Sets        []SetLog `json:"sets"`
 }
 
+// Item is one food entry in a logged meal.
+type Item struct {
+	Name       string  `json:"name"`
+	Grams      float64 `json:"grams"`
+	Kcal       float64 `json:"kcal"`
+	ProteinG   float64 `json:"protein_g"`
+	FatG       float64 `json:"fat_g"`
+	CarbsG     float64 `json:"carbs_g"`
+	IsEstimate bool    `json:"is_estimate"`
+}
+
+// Totals contains the nutrient totals for a logged meal.
+type Totals struct {
+	Kcal     float64 `json:"kcal"`
+	ProteinG float64 `json:"protein_g"`
+	FatG     float64 `json:"fat_g"`
+	CarbsG   float64 `json:"carbs_g"`
+}
+
 // Meal is one logged meal entry (one BREAKFAST/LUNCH/DINNER/SNACK on one date).
 type Meal struct {
-	UserID    uuid.UUID           `json:"-"`
-	LocalID   int64               `json:"local_id"`
-	Date      string              `json:"date"`
-	Meal      string              `json:"meal"`
-	Items     []mealanalysis.Item `json:"items"`
-	Totals    mealanalysis.Totals `json:"totals"`
-	UpdatedAt time.Time           `json:"updated_at"`
-	DeletedAt *time.Time          `json:"deleted_at,omitempty"`
+	UserID    uuid.UUID  `json:"-"`
+	LocalID   int64      `json:"local_id"`
+	Date      string     `json:"date"`
+	Meal      string     `json:"meal"`
+	Items     []Item     `json:"items"`
+	Totals    Totals     `json:"totals"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 }

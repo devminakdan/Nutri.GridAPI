@@ -17,7 +17,6 @@ import (
 	"github.com/danilminakov/nutrigrid-server/internal/config"
 	"github.com/danilminakov/nutrigrid-server/internal/dailylog"
 	"github.com/danilminakov/nutrigrid-server/internal/db"
-	"github.com/danilminakov/nutrigrid-server/internal/gemini"
 	"github.com/danilminakov/nutrigrid-server/internal/handlers"
 )
 
@@ -39,27 +38,11 @@ func main() {
 	}
 	defer pool.Close()
 
-	// models[0] is the primary (GEMINI_MODEL); the rest are the
-	// GEMINI_FALLBACK_MODELS chain, tried in order on 429/503 — see
-	// internal/gemini.Client.generateJSON.
-	geminiModels := append([]string{cfg.GeminiModel}, cfg.GeminiFallbackModels...)
-	gem, err := gemini.New(
-		ctx,
-		cfg.GeminiAPIKey,
-		geminiModels,
-		time.Duration(cfg.GeminiTimeout)*time.Second,
-	)
-	if err != nil {
-		logger.Error("gemini client", "err", err)
-		os.Exit(2)
-	}
-
 	dailylogStore := &dailylog.Store{DB: pool}
 
 	authH := &handlers.AuthHandler{DB: pool, SigningKey: cfg.TokenSigningKey}
 	syncH := &handlers.SyncHandler{DB: pool}
 	profileH := &handlers.ProfileHandler{DB: pool}
-	analyzeH := &handlers.AnalyzeHandler{Gemini: gem}
 	logH := &handlers.LogHandler{Store: dailylogStore}
 
 	r := chi.NewRouter()
@@ -69,13 +52,6 @@ func main() {
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
-	})
-
-	// ─── Meal analysis (shared-secret via X-Api-Key; no user identity) ────────
-	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireSharedSecret(cfg.AISharedSecret))
-
-		r.Post("/v1/meal/analyze", analyzeH.Meal)
 	})
 
 	// ─── Recipe sharing (deferred track, bearer auth) ───────────────────────
@@ -93,9 +69,8 @@ func main() {
 		Addr:              ":" + cfg.Port,
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
-		// Leave a small response-writing margin beyond the Gemini request budget.
-		WriteTimeout: time.Duration(cfg.GeminiTimeout+15) * time.Second,
-		IdleTimeout:  120 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	stop := make(chan os.Signal, 1)
