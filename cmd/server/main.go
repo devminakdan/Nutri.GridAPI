@@ -40,11 +40,25 @@ func main() {
 
 	dailylogStore := &dailylog.Store{DB: pool}
 
-	authH := &handlers.AuthHandler{DB: pool, SigningKey: cfg.TokenSigningKey}
+	var googleVerifier *auth.GoogleOIDCVerifier
+	if cfg.GoogleOAuthClientID != "" {
+		googleVerifier, err = auth.NewGoogleOIDCVerifier(cfg.GoogleOAuthClientID)
+		if err != nil {
+			logger.Error("Google OAuth config", "err", err)
+			os.Exit(2)
+		}
+	}
+
+	authH := &handlers.AuthHandler{
+		DB:                   pool,
+		SigningKey:           cfg.TokenSigningKey,
+		GoogleVerifier:       googleVerifier,
+		GoogleIdentityLinker: &auth.GoogleIdentityStore{DB: pool},
+	}
 	syncH := &handlers.SyncHandler{DB: pool}
 	profileH := &handlers.ProfileHandler{DB: pool}
 	logH := &handlers.LogHandler{Store: dailylogStore}
-	weightH := &handlers.WeightHandler{DB: pool}
+	weightH := &handlers.WeightHandler{Store: dailylogStore}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -55,11 +69,36 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 
+	if cfg.MCPPublicBaseURL != "" {
+		mcpAuthH := handlers.NewMCPAuthHandler(
+			pool,
+			cfg.MCPPublicBaseURL,
+			cfg.GoogleOAuthClientID,
+			cfg.GoogleOAuthClientSecret,
+			cfg.MCPTokenSigningKey,
+			googleVerifier,
+			cfg.MCPAllowedOrigins,
+		)
+		mcpAuthH.Mount(r)
+		r.Handle("/mcp", handlers.NewMCPHTTPHandler(
+			dailylogStore,
+			mcpAuthH.VerifyToken,
+			cfg.MCPPublicBaseURL,
+			cfg.MCPPublicBaseURL+"/.well-known/oauth-protected-resource/mcp",
+			cfg.MCPAllowedOrigins,
+		))
+	} else {
+		r.Handle("/mcp", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "MCP is not configured", http.StatusServiceUnavailable)
+		}))
+	}
+
 	// ─── Recipe sharing (deferred track, bearer auth) ───────────────────────
 	r.Post("/v1/auth/exchange", authH.Exchange)
 	r.Group(func(r chi.Router) {
 		r.Use(auth.Middleware(cfg.TokenSigningKey))
 
+		r.Post("/v1/auth/google/link", authH.LinkGoogle)
 		r.Post("/v1/sync/push", syncH.Push)
 		r.Post("/v1/log/push", logH.Push)
 		r.Post("/v1/weight", weightH.Create)

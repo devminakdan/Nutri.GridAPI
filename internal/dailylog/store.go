@@ -3,6 +3,7 @@ package dailylog
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -119,6 +120,30 @@ func scanWorkouts(rows pgx.Rows, userID uuid.UUID) ([]Workout, error) {
 		out = append(out, w)
 	}
 	return out, rows.Err()
+}
+
+// CreateWeightMeasurement records body weight for userID.
+func (s *Store) CreateWeightMeasurement(ctx context.Context, userID uuid.UUID, weightKG float64, measuredAt time.Time) (WeightMeasurement, error) {
+	var measurement WeightMeasurement
+	err := s.DB.QueryRow(ctx, `
+		INSERT INTO weight_logs (user_id, weight_kg, measured_at)
+		VALUES ($1, $2, $3)
+		RETURNING id, weight_kg, measured_at`, userID, weightKG, measuredAt,
+	).Scan(&measurement.ID, &measurement.WeightKG, &measurement.MeasuredAt)
+	return measurement, err
+}
+
+// GetLatestWeight returns the most recently measured body weight for userID.
+func (s *Store) GetLatestWeight(ctx context.Context, userID uuid.UUID) (WeightMeasurement, error) {
+	var measurement WeightMeasurement
+	err := s.DB.QueryRow(ctx, `
+		SELECT id, weight_kg, measured_at
+		  FROM weight_logs
+		 WHERE user_id = $1
+		 ORDER BY measured_at DESC, created_at DESC
+		 LIMIT 1`, userID,
+	).Scan(&measurement.ID, &measurement.WeightKG, &measurement.MeasuredAt)
+	return measurement, err
 }
 
 // GetMealsByDate returns userID's non-deleted logged meals on date

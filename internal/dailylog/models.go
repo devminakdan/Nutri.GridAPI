@@ -57,6 +57,13 @@ type Totals struct {
 	CarbsG   float64 `json:"carbs_g"`
 }
 
+// WeightMeasurement is one recorded body-weight measurement.
+type WeightMeasurement struct {
+	ID         uuid.UUID `json:"id"`
+	WeightKG   float64   `json:"weight_kg"`
+	MeasuredAt time.Time `json:"measured_at"`
+}
+
 // Meal is one logged meal entry (one BREAKFAST/LUNCH/DINNER/SNACK on one date).
 type Meal struct {
 	UserID    uuid.UUID  `json:"-"`

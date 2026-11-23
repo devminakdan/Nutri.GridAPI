@@ -11,8 +11,10 @@ import (
 )
 
 type AuthHandler struct {
-	DB         *pgxpool.Pool
-	SigningKey []byte
+	DB                   *pgxpool.Pool
+	SigningKey           []byte
+	GoogleVerifier       auth.GoogleIDTokenVerifier
+	GoogleIdentityLinker auth.GoogleIdentityLinker
 }
 
 // Exchange POST /v1/auth/exchange { "code": "invite_..." } -> { "token": "...", "handle": "denis" }

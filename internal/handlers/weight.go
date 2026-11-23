@@ -6,15 +6,14 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/danilminakov/nutrigrid-server/internal/auth"
+	"github.com/danilminakov/nutrigrid-server/internal/dailylog"
 )
 
 type WeightHandler struct {
-	DB *pgxpool.Pool
+	Store *dailylog.Store
 }
 
 type weightRequest struct {
@@ -22,11 +21,7 @@ type weightRequest struct {
 	MeasuredAt time.Time `json:"measured_at"`
 }
 
-type weightResponse struct {
-	ID         uuid.UUID `json:"id"`
-	WeightKG   float64   `json:"weight_kg"`
-	MeasuredAt time.Time `json:"measured_at"`
-}
+type weightResponse = dailylog.WeightMeasurement
 
 // Create POST /v1/weight — record the authenticated user's body weight.
 func (h *WeightHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -50,13 +45,7 @@ func (h *WeightHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var result weightResponse
-	err := h.DB.QueryRow(r.Context(), `
-		INSERT INTO weight_logs (user_id, weight_kg, measured_at)
-		VALUES ($1, $2, $3)
-		RETURNING id, weight_kg, measured_at`,
-		userID, body.WeightKG, body.MeasuredAt,
-	).Scan(&result.ID, &result.WeightKG, &result.MeasuredAt)
+	result, err := h.Store.CreateWeightMeasurement(r.Context(), userID, body.WeightKG, body.MeasuredAt)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db")
 		return
@@ -73,14 +62,7 @@ func (h *WeightHandler) Latest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var result weightResponse
-	err := h.DB.QueryRow(r.Context(), `
-		SELECT id, weight_kg, measured_at
-		  FROM weight_logs
-		 WHERE user_id = $1
-		 ORDER BY measured_at DESC, created_at DESC
-		 LIMIT 1`, userID,
-	).Scan(&result.ID, &result.WeightKG, &result.MeasuredAt)
+	result, err := h.Store.GetLatestWeight(r.Context(), userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "no weight measurements")
 		return

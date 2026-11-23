@@ -10,9 +10,20 @@ services:
     # pass) via this service's Deploy Hook, not on every push.
     autoDeploy: false
     envVars:
-      # Secrets — filled in via the Render dashboard on first Blueprint sync,
-      # not stored here. Same values as .env.example.
+      # Runtime values are filled in via the Render dashboard on first Blueprint
+      # sync, not stored here. GOOGLE_OAUTH_CLIENT_ID is a public client ID.
       - key: DATABASE_URL
         sync: false
       - key: TOKEN_SIGNING_KEY
+        sync: false
+      # Google OAuth Web/server client ID; without it, account linking returns 503.
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: MCP_PUBLIC_BASE_URL
+        sync: false
+      - key: MCP_TOKEN_SIGNING_KEY
+        sync: false
+      - key: MCP_ALLOWED_ORIGINS
         sync: false
