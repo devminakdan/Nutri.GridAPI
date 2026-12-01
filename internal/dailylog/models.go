@@ -12,13 +12,14 @@ import (
 
 // Workout is one logged session.
 type Workout struct {
-	UserID      uuid.UUID  `json:"-"`
-	LocalID     int64      `json:"local_id"`
-	Date        string     `json:"date"`
-	DurationMin int        `json:"duration_min"`
-	Exercises   []Exercise `json:"exercises"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+	MuscleGroups []MuscleGroup `json:"muscle_groups"`
+	UserID       uuid.UUID     `json:"-"`
+	LocalID      int64         `json:"local_id"`
+	Date         string        `json:"date"`
+	DurationMin  int           `json:"duration_min"`
+	Exercises    []Exercise    `json:"exercises"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+	DeletedAt    *time.Time    `json:"deleted_at,omitempty"`
 }
 
 // SetLog is one recorded set. The fields populated depend on the exercise kind.
@@ -31,11 +32,12 @@ type SetLog struct {
 
 // Exercise is one exercise in a logged workout.
 type Exercise struct {
-	Name        string   `json:"name"`
-	MuscleGroup string   `json:"muscle_group"`
-	Equipment   string   `json:"equipment"`
-	Kind        string   `json:"kind"`
-	Sets        []SetLog `json:"sets"`
+	MuscleGroupID *string  `json:"muscle_group_id,omitempty"`
+	Name          string   `json:"name"`
+	MuscleGroup   string   `json:"muscle_group"`
+	Equipment     string   `json:"equipment"`
+	Kind          string   `json:"kind"`
+	Sets          []SetLog `json:"sets"`
 }
 
 // Item is one food entry in a logged meal.

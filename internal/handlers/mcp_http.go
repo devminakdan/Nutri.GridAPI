@@ -68,10 +68,7 @@ func NewMCPHTTPHandler(data MCPDataReader, verifier mcpauth.TokenVerifier, issue
 		if err != nil {
 			return nil, nil, errors.New("could not read workouts")
 		}
-		if workouts == nil {
-			workouts = []dailylog.Workout{}
-		}
-		return nil, workouts, nil
+		return nil, legacyMCPWorkouts(workouts), nil
 	})
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_meals_by_date",

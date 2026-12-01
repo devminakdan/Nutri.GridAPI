@@ -101,6 +101,7 @@ func main() {
 		r.Post("/v1/auth/google/link", authH.LinkGoogle)
 		r.Post("/v1/sync/push", syncH.Push)
 		r.Post("/v1/log/push", logH.Push)
+		r.Get("/v1/muscle-groups", logH.MuscleGroups)
 		r.Post("/v1/weight", weightH.Create)
 		r.Get("/v1/weight/latest", weightH.Latest)
 		r.Get("/v1/profile/{handle}", profileH.Get)
