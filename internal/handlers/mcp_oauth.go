@@ -544,6 +544,7 @@ func (h *MCPAuthHandler) consent(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: "mcp_consent", Value: "", Path: "/oauth/consent", HttpOnly: true, Secure: strings.HasPrefix(h.Issuer, "https://"), SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	http.Redirect(w, r, redirectURL.String(), http.StatusFound)
 }
 
@@ -1105,7 +1106,9 @@ func setConsentSecurityHeaders(w http.ResponseWriter, redirectURI string) {
 	if chatGPTCallbackRE.MatchString(redirectURI) {
 		formAction += " " + redirectURI
 	}
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	// Keep the same-origin form POST verifiable without forwarding Google's query
+	// parameters. A no-referrer document would send Origin: null on this POST.
+	w.Header().Set("Referrer-Policy", "strict-origin")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action "+formAction+"; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

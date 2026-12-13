@@ -200,9 +200,60 @@ func TestMCPConsentFormAction(t *testing.T) {
 			if got := w.Header().Get("Content-Security-Policy"); got != want {
 				t.Fatalf("unexpected consent policy %q, want %q", got, want)
 			}
-			if got := w.Header().Get("Referrer-Policy"); got != "no-referrer" {
+			if got := w.Header().Get("Referrer-Policy"); got != "strict-origin" {
 				t.Errorf("consent referrer policy = %q", got)
 			}
 		})
+	}
+}
+
+func TestMCPConsentOriginAndRedirect(t *testing.T) {
+	pool := testdb.Open(t, nil)
+	ctx := t.Context()
+	h := NewMCPAuthHandler(pool, "https://api.example.test", "client", "secret", []byte(strings.Repeat("s", 32)), nil)
+	router := chi.NewRouter()
+	h.Mount(router)
+	uid := uuid.New()
+	if _, err := pool.Exec(ctx, "INSERT INTO users (id,handle,token_hash) VALUES ($1,'example','test')", uid); err != nil {
+		t.Fatal(err)
+	}
+	const callback = "https://chatgpt.com/connector_platform_oauth_redirect"
+	if _, err := pool.Exec(ctx, `INSERT INTO mcp_oauth_clients (client_id,client_name,redirect_uris,grant_types)
+		VALUES ('test','ChatGPT',jsonb_build_array($1::text),'{authorization_code}')`, callback); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO mcp_oauth_flows
+		(state_hash,client_id,redirect_uri,client_state,code_challenge,scopes,resource,google_nonce,consent_hash,csrf_hash,user_id,expires_at)
+		VALUES ('state','test',$1,'client-state',$2,'{workouts:read}',$3,'nonce',$4,$5,$6,now()+interval '1 minute')`,
+		callback, strings.Repeat("a", 43), h.Resource, hashOpaque("cookie"), hashOpaque("csrf"), uid); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		origin string
+		want   int
+	}{
+		{"null", http.StatusForbidden},
+		{"https://unrelated.example", http.StatusForbidden},
+		{h.Issuer, http.StatusFound},
+	} {
+		req := httptest.NewRequest(http.MethodPost, h.Issuer+"/oauth/consent", strings.NewReader("csrf=csrf&action=allow"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", tc.origin)
+		req.AddCookie(&http.Cookie{Name: "mcp_consent", Value: "cookie"})
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Fatalf("origin %q: got %d, want %d", tc.origin, w.Code, tc.want)
+		}
+		if w.Code == http.StatusFound {
+			if got := w.Header().Get("Referrer-Policy"); got != "no-referrer" {
+				t.Errorf("redirect referrer policy = %q", got)
+			}
+			loc, err := w.Result().Location()
+			if err != nil || loc.Scheme+"://"+loc.Host+loc.Path != callback || loc.Query().Get("code") == "" || loc.Query().Get("state") != "client-state" || loc.Query().Get("iss") != h.Issuer {
+				t.Fatal("invalid OAuth consent redirect")
+			}
+		}
 	}
 }
