@@ -5,6 +5,8 @@ import (
 	"github.com/google/uuid"
 )
 
+const FailedAttempt = "FAILED_ATTEMPT"
+
 var ErrTrainingOptions = errors.New("invalid superset, set type or RIR")
 
 // Pair keys are scoped to a single workout. The client omits the key if only
@@ -22,6 +24,11 @@ func validateTrainingOptions(rows []Workout) error {
 			}
 			for _, set := range e.Sets {
 				switch set.SetType {
+				case FailedAttempt:
+					if e.Kind != "WEIGHT_REPS" || set.WeightKg == nil || *set.WeightKg <= 0 ||
+						set.Reps == nil || *set.Reps != 0 || set.RIR != nil || set.Seconds != nil || set.Meters != nil {
+						return ErrTrainingOptions
+					}
 				case "", "WORK", "WARMUP", "FAILURE":
 				default:
 					return ErrTrainingOptions

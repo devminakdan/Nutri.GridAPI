@@ -23,6 +23,29 @@ func TestTrainingOptionValidation(t *testing.T) {
 	}
 }
 
+func TestFailedAttemptValidation(t *testing.T) {
+	valid := SetLog{SetType: FailedAttempt, WeightKg: new(100.0), Reps: new(0)}
+	for _, tc := range []struct {
+		kind   string
+		mutate func(*SetLog)
+	}{
+		{"TIME", func(s *SetLog) {}},
+		{"WEIGHT_REPS", func(s *SetLog) { s.Reps = nil }},
+		{"WEIGHT_REPS", func(s *SetLog) { s.Reps = new(1) }},
+		{"WEIGHT_REPS", func(s *SetLog) { s.WeightKg = nil }},
+		{"WEIGHT_REPS", func(s *SetLog) { s.WeightKg = new(0.0) }},
+		{"WEIGHT_REPS", func(s *SetLog) { s.RIR = new(0) }},
+		{"WEIGHT_REPS", func(s *SetLog) { s.Seconds = new(30) }},
+	} {
+		set := valid
+		tc.mutate(&set)
+		e := Exercise{Kind: tc.kind, Sets: []SetLog{set}}
+		if validateTrainingOptions([]Workout{{Exercises: []Exercise{e}}}) != ErrTrainingOptions {
+			t.Fatalf("accepted invalid failed attempt: %+v", e)
+		}
+	}
+}
+
 func TestTrainingOptionRoundTrip(t *testing.T) {
 	db := testdb.Open(t, nil)
 	store := Store{DB: db}

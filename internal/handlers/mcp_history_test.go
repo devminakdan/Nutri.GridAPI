@@ -229,3 +229,38 @@ func TestMCPBestSetAndHistory(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestMCPFailedAttempts(t *testing.T) {
+	pool := testdb.Open(t, nil)
+	store := &dailylog.Store{DB: pool}
+	uid := uuid.New()
+	if _, err := pool.Exec(t.Context(), "INSERT INTO users (id,handle,token_hash) VALUES ($1,$2,'test')", uid, uid.String()); err != nil {
+		t.Fatal(err)
+	}
+	e := press(80, 1)
+	e.Sets[0].SetType = "WARMUP"
+	miss := dailylog.SetLog{WeightKg: new(100.0), Reps: new(0), SetType: dailylog.FailedAttempt}
+	e.Sets = append(e.Sets, press(92.5, 1).Sets[0], miss, miss)
+	day := "2026-12-13"
+	if _, err := store.UpsertWorkouts(t.Context(), uid, []dailylog.Workout{{LocalID: 1, Date: day, UpdatedAt: time.Now(), Exercises: []dailylog.Exercise{e}}}); err != nil {
+		t.Fatal(err)
+	}
+	c := historyClient(t, store, uid, mcpScopeWorkouts)
+	a := callHistory[analysisResult](t, c, "get_workout_analysis", nil)
+	want := workoutTotals{Sets: 2, Working: 1, FailedAttempts: 2, Reps: 2, Volume: 172.5, WorkingVolume: 92.5}
+	if a.Workout == nil || a.Workout.Totals != want || len(a.Comparisons) != 1 || a.Comparisons[0].Current.workoutTotals != want {
+		t.Fatal(a)
+	}
+	sets := a.Workout.Exercises[0].Sets
+	if len(sets) != 4 || sets[2].SetType != dailylog.FailedAttempt || sets[3].SetType != dailylog.FailedAttempt || *sets[3].Reps != 0 || *sets[2].WeightKg != 100 {
+		t.Fatal(sets)
+	}
+	records := callHistory[recordsResult](t, c, "get_personal_records", nil)
+	if len(records.Records) != 1 || *records.Records[0].Best.WeightKg != 92.5 {
+		t.Fatal(records)
+	}
+	v := callHistory[volumeResult](t, c, "get_muscle_group_volume", map[string]any{"start_date": day, "end_date": day})
+	if len(v.Groups) != 1 || v.Groups[0].workoutTotals != want {
+		t.Fatal(v)
+	}
+}

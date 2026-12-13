@@ -47,7 +47,7 @@ func registerWorkoutTools(s *mcp.Server, data workoutHistoryReader) {
 	addHistoryTool(s, "get_exercise_progress", "Get the five most recent sessions containing a named exercise, with sets and changes since the previous session. Matches words in the name, preferring exact names. Variants are separate.", h.progress)
 	addHistoryTool(s, "get_personal_records", "Get all-time best sets, optionally filtered by exercise name. Rank by kg then reps, or by reps, seconds or meters for unweighted activities. Continue with next_offset when present.", h.records)
 	addHistoryTool(s, "get_muscle_group_volume", "Sum completed sets, working sets and tonnage by primary muscle group over an inclusive date range. Working sets exclude warm-ups, cardio and time-distance exercises.", h.volume)
-	addHistoryTool(s, "get_workout_analysis", "Use for a post-workout review. Returns the latest session, up to five earlier sessions per exercise, changes since last time and all-time record checks. No need to call other tools first.", h.analysis)
+	addHistoryTool(s, "get_workout_analysis", "Use for a post-workout review. Returns the latest session, up to five earlier sessions per exercise, changes since last time and all-time record checks. FAILED_ATTEMPT means zero successful reps. Report these separately from completed sets and records.", h.analysis)
 }
 
 type historyPage struct {

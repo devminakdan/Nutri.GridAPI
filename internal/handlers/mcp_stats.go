@@ -13,11 +13,12 @@ import (
 )
 
 type workoutTotals struct {
-	Sets          int     `json:"set_count"`
-	Working       int     `json:"working_sets"`
-	Reps          int     `json:"total_reps"`
-	Volume        float64 `json:"volume_kg"`
-	WorkingVolume float64 `json:"working_volume_kg"`
+	FailedAttempts int     `json:"failed_attempts"`
+	Sets           int     `json:"set_count"`
+	Working        int     `json:"working_sets"`
+	Reps           int     `json:"total_reps"`
+	Volume         float64 `json:"volume_kg"`
+	WorkingVolume  float64 `json:"working_volume_kg"`
 }
 
 func muscleID(e dailylog.Exercise) string {
@@ -33,6 +34,10 @@ func muscleID(e dailylog.Exercise) string {
 func (t *workoutTotals) add(e dailylog.Exercise) {
 	strength := muscleID(e) != "cardio" && !strings.EqualFold(e.Kind, "TIME_DISTANCE")
 	for _, s := range e.Sets {
+		if s.SetType == dailylog.FailedAttempt {
+			t.FailedAttempts++
+			continue
+		}
 		t.Sets++
 		var volume float64
 		if s.Reps != nil && *s.Reps > 0 {
@@ -106,6 +111,9 @@ func compareExercise(a, b exerciseRef) int {
 // Match Android BestSet: load precedes repetitions. A timed hold and a
 // time-distance event have different primary metrics.
 func score(kind string, s dailylog.SetLog) (float64, int) {
+	if s.SetType == dailylog.FailedAttempt {
+		return 0, 0
+	}
 	switch strings.ToUpper(kind) {
 	case "TIME":
 		if s.Seconds != nil {
