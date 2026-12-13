@@ -86,8 +86,13 @@ func NewMCPHTTPHandler(data MCPDataReader, verifier mcpauth.TokenVerifier, issue
 	registerWorkoutTools(server, data)
 
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
-		SessionTimeout:      30 * time.Minute,
-		MaxRequestBodyBytes: 1 << 20,
+		// A TLS proxy may forward a public Host over loopback. For configured
+		// HTTPS issuers the outer mcpOriginHostProtection already pins Host
+		// to the issuer (including port), enforces HTTPS and checks Origin.
+		// Retain the SDK's additional localhost check for local HTTP servers.
+		DisableLocalhostProtection: strings.HasPrefix(issuer, "https://"),
+		SessionTimeout:             30 * time.Minute,
+		MaxRequestBodyBytes:        1 << 20,
 	})
 	authenticated := mcpauth.RequireBearerToken(verifier, &mcpauth.RequireBearerTokenOptions{
 		ResourceMetadataURL: resourceMetadataURL,

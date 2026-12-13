@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -320,4 +321,45 @@ func (d *fakeMCPData) VisitWorkouts(_ context.Context, userID uuid.UUID, q daily
 		visit(w)
 	}
 	return nil
+}
+
+func TestMCPProxiedInitialization(t *testing.T) {
+	uid := uuid.New().String()
+	verifier := fakeMCPVerifier{"valid": {
+		Scopes: []string{"workouts:read"}, Expiration: time.Now().Add(time.Hour),
+		UserID: uid, Extra: map[string]any{"nutrigrid_user_id": uid},
+	}}
+	const issuer = "https://api.example.test"
+	h := NewMCPHTTPHandler(&fakeMCPData{}, verifier.verify, issuer, issuer+"/.well-known/oauth-protected-resource/mcp", nil)
+	for _, tc := range []struct {
+		name, host, origin, proto, token string
+		want                             int
+	}{
+		{"public via loopback", "api.example.test", "", "https", "valid", 200},
+		{"wrong host", "attacker.example", "", "https", "valid", 403},
+		{"unexpected port", "api.example.test:3000", "", "https", "valid", 403},
+		{"untrusted origin", "api.example.test", "https://attacker.example", "https", "valid", 403},
+		{"missing auth", "api.example.test", "", "https", "", 401},
+		{"wrong token", "api.example.test", "", "https", "invalid", 401},
+		{"insecure", "api.example.test", "", "http", "valid", 426},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "http://"+tc.host+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"proxy-test","version":"1"}}}`))
+			req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8080}))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("X-Forwarded-Proto", tc.proto)
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want || tc.want == 200 && !strings.Contains(rec.Body.String(), "serverInfo") {
+				t.Fatalf("want %d, got %d: %s", tc.want, rec.Code, rec.Body.String())
+			}
+		})
+	}
 }
