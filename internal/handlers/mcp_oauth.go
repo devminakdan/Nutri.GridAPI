@@ -46,6 +46,7 @@ const (
 var (
 	mcpSupportedScopes  = []string{mcpScopeWeight, mcpScopeWorkouts, mcpScopeNutrition, mcpScopeOffline}
 	pkceVerifierRE      = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
+	chatGPTCallbackRE   = regexp.MustCompile(`^https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]+)$`)
 	errMCPInvalidClient = errors.New("invalid client")
 	errMCPInvalidGrant  = errors.New("invalid grant")
 )
@@ -449,7 +450,7 @@ func (h *MCPAuthHandler) googleCallback(w http.ResponseWriter, r *http.Request) 
 		Name: "mcp_consent", Value: consentToken, Path: "/oauth/consent", HttpOnly: true,
 		Secure: secureCookie, SameSite: http.SameSiteLaxMode, MaxAge: int(mcpFlowLifetime.Seconds()),
 	})
-	setConsentSecurityHeaders(w)
+	setConsentSecurityHeaders(w, flow.RedirectURI)
 	client, err := h.getClient(r.Context(), flow.ClientID)
 	if err != nil {
 		http.Error(w, "authorization temporarily unavailable", http.StatusInternalServerError)
@@ -1097,9 +1098,16 @@ func writeOAuthError(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]string{"error": code})
 }
 
-func setConsentSecurityHeaders(w http.ResponseWriter) {
+func setConsentSecurityHeaders(w http.ResponseWriter, redirectURI string) {
+	// Chromium checks form-action again on the redirect after POST /oauth/consent.
+	// Only allow the registered ChatGPT callback for this flow, never arbitrary DCR input.
+	formAction := "'self'"
+	if chatGPTCallbackRE.MatchString(redirectURI) {
+		formAction += " " + redirectURI
+	}
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action "+formAction+"; base-uri 'none'; frame-ancestors 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 }

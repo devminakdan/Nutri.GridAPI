@@ -176,3 +176,33 @@ func containsString(values []string, value string) bool {
 	}
 	return false
 }
+
+func TestMCPConsentFormAction(t *testing.T) {
+	const stable = "https://chatgpt.com/connector_platform_oauth_redirect"
+	const unique = "https://chatgpt.com/connector/oauth/abc-123_x"
+	for _, tc := range []struct {
+		redirect string
+		want     string
+	}{
+		{stable, "'self' " + stable},
+		{unique, "'self' " + unique},
+		{"https://client.example/callback", "'self'"},
+		{"http://chatgpt.com/connector_platform_oauth_redirect", "'self'"},
+		{"https://chatgpt.com.example.org/connector/oauth/sample", "'self'"},
+		{"https://chatgpt.com/other", "'self'"},
+		{unique + "; script-src *", "'self'"},
+		{unique + "/../other", "'self'"},
+	} {
+		t.Run(tc.redirect, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			setConsentSecurityHeaders(w, tc.redirect)
+			want := "default-src 'none'; style-src 'unsafe-inline'; form-action " + tc.want + "; base-uri 'none'; frame-ancestors 'none'"
+			if got := w.Header().Get("Content-Security-Policy"); got != want {
+				t.Fatalf("unexpected consent policy %q, want %q", got, want)
+			}
+			if got := w.Header().Get("Referrer-Policy"); got != "no-referrer" {
+				t.Errorf("consent referrer policy = %q", got)
+			}
+		})
+	}
+}
