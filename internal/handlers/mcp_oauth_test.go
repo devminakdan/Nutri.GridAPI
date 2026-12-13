@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danilminakov/nutrigrid-server/internal/testdb"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
@@ -26,12 +27,23 @@ func TestMCPAuthorizationMetadataDiscovery(t *testing.T) {
 	if authResponse.Code != http.StatusOK {
 		t.Fatalf("authorization metadata status = %d, want 200", authResponse.Code)
 	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(authResponse.Body.Bytes(), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fields["jwks_uri"]; ok {
+		t.Error("authorization metadata must omit jwks_uri when no public key set is published")
+	}
 	var authMetadata oauthex.AuthServerMeta
 	if err := json.Unmarshal(authResponse.Body.Bytes(), &authMetadata); err != nil {
 		t.Fatalf("decode authorization metadata: %v", err)
 	}
 	if authMetadata.Issuer != handler.Issuer || authMetadata.AuthorizationEndpoint != handler.Issuer+"/oauth/authorize" || !containsString(authMetadata.CodeChallengeMethodsSupported, "S256") {
 		t.Fatalf("authorization metadata = %+v, missing issuer/endpoint/S256", authMetadata)
+	}
+
+	if authMetadata.RegistrationEndpoint != handler.Issuer+"/oauth/register" || authMetadata.TokenEndpoint != handler.Issuer+"/oauth/token" {
+		t.Fatalf("unexpected registration or token endpoint: %+v", authMetadata)
 	}
 
 	resourceResponse := httptest.NewRecorder()
@@ -45,6 +57,49 @@ func TestMCPAuthorizationMetadataDiscovery(t *testing.T) {
 	}
 	if resourceMetadata.Resource != handler.Resource || len(resourceMetadata.AuthorizationServers) != 1 || resourceMetadata.AuthorizationServers[0] != handler.Issuer {
 		t.Fatalf("protected resource metadata = %+v, want resource %s and issuer %s", resourceMetadata, handler.Resource, handler.Issuer)
+	}
+}
+
+func TestMCPRegistrationScopes(t *testing.T) {
+	for _, raw := range []string{"", "  "} {
+		scopes, err := parseScopes(raw, true)
+		if err != nil || scopes == nil || len(scopes) != 0 {
+			t.Fatalf("registration scope %q = %#v, %v, want non-nil empty array", raw, scopes, err)
+		}
+		if _, err := parseScopes(raw, false); err == nil {
+			t.Error("authorization accepted an empty scope")
+		}
+	}
+	if _, err := parseScopes("unknown", true); err == nil {
+		t.Error("registration accepted an unsupported scope")
+	}
+}
+
+func TestMCPRegisterClientWithoutScope(t *testing.T) {
+	pool := testdb.Open(t, nil)
+	h := NewMCPAuthHandler(pool, "https://api.example.test", "client", "secret", []byte(strings.Repeat("s", 32)), nil)
+	router := chi.NewRouter()
+	h.Mount(router)
+	body := `{"redirect_uris":["https://client.example/callback"],"token_endpoint_auth_method":"none"}`
+	req := httptest.NewRequest(http.MethodPost, h.Issuer+"/oauth/register", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register status = %d, want 201: %s", rec.Code, rec.Body.String())
+	}
+	var result struct {
+		ClientID string `json:"client_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	client, err := h.getClient(t.Context(), result.ClientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.Scopes == nil || len(client.Scopes) != 0 {
+		t.Fatalf("registered scopes = %#v, want empty array", client.Scopes)
 	}
 }
 

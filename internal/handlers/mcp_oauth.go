@@ -184,18 +184,20 @@ func (h *MCPAuthHandler) authorizationServerMetadata(w http.ResponseWriter, r *h
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	writeJSON(w, http.StatusOK, oauthex.AuthServerMeta{
-		Issuer:                                     h.Issuer,
-		AuthorizationEndpoint:                      h.Issuer + "/oauth/authorize",
-		TokenEndpoint:                              h.Issuer + "/oauth/token",
-		RegistrationEndpoint:                       h.Issuer + "/oauth/register",
-		RevocationEndpoint:                         h.Issuer + "/oauth/revoke",
-		ScopesSupported:                            mcpSupportedScopes,
-		ResponseTypesSupported:                     []string{"code"},
-		GrantTypesSupported:                        []string{"authorization_code", "refresh_token"},
-		TokenEndpointAuthMethodsSupported:          []string{"none"},
-		CodeChallengeMethodsSupported:              []string{"S256"},
-		AuthorizationResponseIssParameterSupported: true,
+	// The SDK's AuthServerMeta emits an empty jwks_uri even without a key set.
+	// RFC 8414 requires an HTTPS URL when the optional field is present.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"issuer":                                         h.Issuer,
+		"authorization_endpoint":                         h.Issuer + "/oauth/authorize",
+		"token_endpoint":                                 h.Issuer + "/oauth/token",
+		"registration_endpoint":                          h.Issuer + "/oauth/register",
+		"revocation_endpoint":                            h.Issuer + "/oauth/revoke",
+		"scopes_supported":                               mcpSupportedScopes,
+		"response_types_supported":                       []string{"code"},
+		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
+		"token_endpoint_auth_methods_supported":          []string{"none"},
+		"code_challenge_methods_supported":               []string{"S256"},
+		"authorization_response_iss_parameter_supported": true,
 	})
 }
 
@@ -978,7 +980,8 @@ func secureStringEqual(a, b string) bool {
 func parseScopes(raw string, allowEmpty bool) ([]string, error) {
 	if strings.TrimSpace(raw) == "" {
 		if allowEmpty {
-			return nil, nil
+			// pgx encodes a nil slice as SQL NULL, but registered_scopes is NOT NULL.
+			return []string{}, nil
 		}
 		return nil, errors.New("scope required")
 	}
