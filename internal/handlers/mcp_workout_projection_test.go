@@ -23,7 +23,7 @@ func TestMCPWorkoutProjectionOverHTTP(t *testing.T) {
 	full := dailylog.Workout{
 		UserID: user, LocalID: 77, Date: "2026-12-01", DurationMin: 45, UpdatedAt: timestamp, DeletedAt: &timestamp,
 		MuscleGroups: []dailylog.MuscleGroup{{ID: "chest", Name: "Грудь", Emoji: "🫁", SortOrder: 10}},
-		Exercises:    []dailylog.Exercise{{Name: "Press", MuscleGroup: "Руки", MuscleGroupID: &id, Equipment: "barbell", Kind: "strength", Sets: []dailylog.SetLog{{WeightKg: &weight, Reps: &reps, Seconds: &seconds, Meters: &meters}}}},
+		Exercises:    []dailylog.Exercise{{Name: "Press", MuscleGroup: "Руки", MuscleGroupID: &id, Equipment: "barbell", Kind: "strength", SupersetID: uuid.NewString(), Sets: []dailylog.SetLog{{SetType: "WARMUP", RIR: new(3), WeightKg: &weight, Reps: &reps, Seconds: &seconds, Meters: &meters}}}},
 	}
 	for _, tc := range []struct {
 		name  string
@@ -63,12 +63,12 @@ func TestMCPWorkoutProjectionOverHTTP(t *testing.T) {
 				if err := json.Unmarshal(wire, &object); err != nil {
 					t.Fatal(err)
 				}
-				if _, present := object["outputSchema"]; present {
+				if _, present := object["outputSchema"]; present && (tool.Name == "get_workouts_by_date" || tool.Name == "get_latest_weight" || tool.Name == "get_meals_by_date") {
 					t.Fatalf("unexpected outputSchema: %s", wire)
 				}
 			}
 			sort.Strings(names)
-			if !reflect.DeepEqual(names, []string{"get_latest_weight", "get_meals_by_date", "get_workouts_by_date"}) {
+			if !reflect.DeepEqual(names, []string{"get_exercise_progress", "get_latest_weight", "get_latest_workout", "get_meals_by_date", "get_muscle_group_volume", "get_personal_records", "get_recent_workouts", "get_workout_analysis", "get_workouts_by_date", "get_workouts_by_period"}) {
 				t.Fatal(names)
 			}
 			result, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "get_workouts_by_date", Arguments: map[string]any{"date": "2026-12-01"}})

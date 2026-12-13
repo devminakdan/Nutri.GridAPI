@@ -17,12 +17,19 @@ type legacyMCPWorkout struct {
 	DeletedAt   *time.Time          `json:"deleted_at,omitempty"`
 }
 
+type legacyMCPSet struct {
+	WeightKg *float64 `json:"weight_kg,omitempty"`
+	Reps     *int     `json:"reps,omitempty"`
+	Seconds  *int     `json:"seconds,omitempty"`
+	Meters   *float64 `json:"meters,omitempty"`
+}
+
 type legacyMCPExercise struct {
-	Name        string            `json:"name"`
-	MuscleGroup string            `json:"muscle_group"`
-	Equipment   string            `json:"equipment"`
-	Kind        string            `json:"kind"`
-	Sets        []dailylog.SetLog `json:"sets"`
+	Name        string         `json:"name"`
+	MuscleGroup string         `json:"muscle_group"`
+	Equipment   string         `json:"equipment"`
+	Kind        string         `json:"kind"`
+	Sets        []legacyMCPSet `json:"sets"`
 }
 
 func legacyMCPWorkouts(workouts []dailylog.Workout) []legacyMCPWorkout {
@@ -32,7 +39,14 @@ func legacyMCPWorkouts(workouts []dailylog.Workout) []legacyMCPWorkout {
 		if w.Exercises != nil {
 			exercises = make([]legacyMCPExercise, 0, len(w.Exercises))
 			for _, e := range w.Exercises {
-				exercises = append(exercises, legacyMCPExercise{Name: e.Name, MuscleGroup: e.MuscleGroup, Equipment: e.Equipment, Kind: e.Kind, Sets: e.Sets})
+				var sets []legacyMCPSet
+				if e.Sets != nil {
+					sets = make([]legacyMCPSet, len(e.Sets))
+					for i, set := range e.Sets {
+						sets[i] = legacyMCPSet{set.WeightKg, set.Reps, set.Seconds, set.Meters}
+					}
+				}
+				exercises = append(exercises, legacyMCPExercise{Name: e.Name, MuscleGroup: e.MuscleGroup, Equipment: e.Equipment, Kind: e.Kind, Sets: sets})
 			}
 		}
 		out = append(out, legacyMCPWorkout{LocalID: w.LocalID, Date: w.Date, DurationMin: w.DurationMin, Exercises: exercises, UpdatedAt: w.UpdatedAt, DeletedAt: w.DeletedAt})

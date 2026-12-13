@@ -24,6 +24,8 @@ type Workout struct {
 
 // SetLog is one recorded set. The fields populated depend on the exercise kind.
 type SetLog struct {
+	SetType  string   `json:"set_type,omitempty"`
+	RIR      *int     `json:"rir,omitempty"`
 	WeightKg *float64 `json:"weight_kg,omitempty"`
 	Reps     *int     `json:"reps,omitempty"`
 	Seconds  *int     `json:"seconds,omitempty"`
@@ -32,6 +34,7 @@ type SetLog struct {
 
 // Exercise is one exercise in a logged workout.
 type Exercise struct {
+	SupersetID    string   `json:"superset_id,omitempty"`
 	MuscleGroupID *string  `json:"muscle_group_id,omitempty"`
 	Name          string   `json:"name"`
 	MuscleGroup   string   `json:"muscle_group"`

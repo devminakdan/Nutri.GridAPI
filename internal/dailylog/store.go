@@ -17,6 +17,9 @@ type Store struct{ DB *pgxpool.Pool }
 // (user_id, local_id) upsert-if-newer semantics as the product/recipe push
 // in internal/handlers/sync.go.
 func (s *Store) UpsertWorkouts(ctx context.Context, userID uuid.UUID, rows []Workout) ([]WorkoutResult, error) {
+	if err := validateTrainingOptions(rows); err != nil {
+		return nil, err
+	}
 	if err := ValidateWorkoutGroups(rows); err != nil {
 		return nil, err
 	}

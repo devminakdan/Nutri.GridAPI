@@ -50,6 +50,10 @@ func (h *LogHandler) Push(w http.ResponseWriter, r *http.Request) {
 	}
 	results, err := h.Store.UpsertWorkouts(r.Context(), userID, workouts)
 	if err != nil {
+		if errors.Is(err, dailylog.ErrTrainingOptions) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		var invalid *dailylog.InvalidMuscleGroupError
 		if errors.As(err, &invalid) {
 			writeError(w, http.StatusBadRequest, invalid.Error())

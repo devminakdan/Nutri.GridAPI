@@ -22,6 +22,7 @@ import (
 )
 
 type MCPDataReader interface {
+	workoutHistoryReader
 	GetLatestWeight(ctx context.Context, userID uuid.UUID) (dailylog.WeightMeasurement, error)
 	GetWorkoutsByDate(ctx context.Context, userID uuid.UUID, date string) ([]dailylog.Workout, error)
 	GetMealsByDate(ctx context.Context, userID uuid.UUID, date string) ([]dailylog.Meal, error)
@@ -32,14 +33,11 @@ type mcpDateInput struct {
 }
 
 func NewMCPHTTPHandler(data MCPDataReader, verifier mcpauth.TokenVerifier, issuer, resourceMetadataURL string, allowedOrigins []string) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "nutrigrid", Version: "1.0.0"}, &mcp.ServerOptions{
+	server := mcp.NewServer(&mcp.Implementation{Name: "nutrigrid", Version: "1.1.0"}, &mcp.ServerOptions{
 		Capabilities:              &mcp.ServerCapabilities{},
 		SupportedProtocolVersions: []string{"2025-11-25"},
 	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_latest_weight",
-		Description: "Return the authenticated user's latest recorded body-weight measurement in kilograms.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(server, readTool("get_latest_weight", "Return the authenticated user's latest recorded body-weight measurement in kilograms.", "weight:read"), func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 		userID, err := mcpPrincipal(ctx, "weight:read")
 		if err != nil {
 			return nil, nil, err
@@ -53,10 +51,7 @@ func NewMCPHTTPHandler(data MCPDataReader, verifier mcpauth.TokenVerifier, issue
 		}
 		return nil, measurement, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_workouts_by_date",
-		Description: "Return the authenticated user's non-deleted workout logs for a calendar date in YYYY-MM-DD format.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpDateInput) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(server, readTool("get_workouts_by_date", "Return the authenticated user's non-deleted workout logs for a calendar date in YYYY-MM-DD format.", "workouts:read"), func(ctx context.Context, _ *mcp.CallToolRequest, input mcpDateInput) (*mcp.CallToolResult, any, error) {
 		userID, err := mcpPrincipal(ctx, "workouts:read")
 		if err != nil {
 			return nil, nil, err
@@ -70,10 +65,7 @@ func NewMCPHTTPHandler(data MCPDataReader, verifier mcpauth.TokenVerifier, issue
 		}
 		return nil, legacyMCPWorkouts(workouts), nil
 	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "get_meals_by_date",
-		Description: "Return the authenticated user's non-deleted meal logs for a calendar date in YYYY-MM-DD format.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input mcpDateInput) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(server, readTool("get_meals_by_date", "Return the authenticated user's non-deleted meal logs for a calendar date in YYYY-MM-DD format.", "nutrition:read"), func(ctx context.Context, _ *mcp.CallToolRequest, input mcpDateInput) (*mcp.CallToolResult, any, error) {
 		userID, err := mcpPrincipal(ctx, "nutrition:read")
 		if err != nil {
 			return nil, nil, err
@@ -90,6 +82,8 @@ func NewMCPHTTPHandler(data MCPDataReader, verifier mcpauth.TokenVerifier, issue
 		}
 		return nil, meals, nil
 	})
+
+	registerWorkoutTools(server, data)
 
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		SessionTimeout:      30 * time.Minute,

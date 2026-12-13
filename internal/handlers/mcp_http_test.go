@@ -310,3 +310,14 @@ func (t bearerRoundTripper) RoundTrip(request *http.Request) (*http.Response, er
 func bearerHTTPClient(token string) *http.Client {
 	return &http.Client{Transport: bearerRoundTripper{token: token, next: http.DefaultTransport}}
 }
+
+func (d *fakeMCPData) VisitWorkouts(_ context.Context, userID uuid.UUID, q dailylog.HistoryQuery, visit func(dailylog.Workout)) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.lastUserID = userID
+	d.workoutCalls++
+	for _, w := range d.workouts {
+		visit(w)
+	}
+	return nil
+}

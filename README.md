@@ -102,6 +102,45 @@ off a push; the Actions job is the only trigger.
 
 Use a remote MCP client that supports Streamable HTTP and OAuth 2.1. Configure the server URL as `<MCP_PUBLIC_BASE_URL>/mcp`; the client discovers the OAuth server and registers itself via Dynamic Client Registration. Sign in using Google and approve access in the NutriGrid consent page. The Google account must already be linked to an existing NutriGrid profile in Android; MCP sign-in never creates or merges accounts. Request only the needed scopes (`weight:read`, `workouts:read`, `nutrition:read`); add `offline_access` only if the client supports securely storing rotated refresh tokens. If the MCP client sends browser `Origin` headers, list its exact HTTPS origin in `MCP_ALLOWED_ORIGINS`.
 
+### Workout tools
+
+All workout tools require `workouts:read`. They operate on the profile linked
+to the OAuth token. No profile identifier is accepted as input.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `get_latest_workout` | none | Latest completed session with ordered exercises, sets, duration and totals |
+| `get_recent_workouts` | optional `limit`, `offset` | Sessions in reverse chronological order |
+| `get_workouts_by_period` | `start_date`, `end_date`, optional `limit`, `offset` | Sessions within the inclusive interval |
+| `get_exercise_progress` | `exercise_name`, optional `equipment`, `kind` | Five most recent sessions per matching variant with sets and changes |
+| `get_personal_records` | optional `exercise_name`, `offset` | Up to 50 all-time best sets per page, one per exercise variant |
+| `get_muscle_group_volume` | `start_date`, `end_date` | Set counts, repetitions and tonnage per primary group across the entire interval |
+| `get_workout_analysis` | none | Latest session with up to five earlier summaries per exercise, change from the previous session and all-time record checks |
+| `get_workouts_by_date` | `date` | Original one-day format |
+
+Use calendar dates in `YYYY-MM-DD` format. Workout pages default to five sessions
+and accept 1–20. Pass `next_offset` as `offset` with the same filters to continue.
+The seven new tools skip deleted sessions and sessions without logged sets.
+The client syncs completed sessions and completed sets only. Within a date,
+the higher local session ID comes first because start times are unavailable.
+A missing latest session yields `workout: null`. Empty lists yield `[]`.
+
+Exercise identity uses normalized name, equipment and kind. Search ignores
+case, repeated whitespace and the distinction between е and ё. Progress
+prefers exact names and otherwise matches all query words. Narrow searches
+that match more than ten variants. The same exercise logged twice in one
+session contributes one history entry. A rename can split history.
+
+The best weighted set maximizes kg, then reps at that weight. Repetitions,
+time and distance exercises use reps, seconds and meters respectively.
+A first result is a baseline. A new record must strictly exceed every
+previous result, including those before the five-session window.
+Changes are current minus previous. Volume is the sum of weight times reps.
+Working totals exclude warm-ups, cardio and time-distance exercises.
+The server stores optional `set_type`, `rir` and `superset_id` in the
+workout JSON. Older sets without a type count as work sets for strength
+exercises. The original date tool keeps its existing field set.
+
 ## Design notes
 
 * **Google account linking**: `POST /v1/auth/google/link` requires the current NutriGrid Bearer token and `{ "id_token": "<Google ID token>" }`. The API verifies the token signature, issuer, expiry and audience (`GOOGLE_OAUTH_CLIENT_ID`), then stores its stable `sub` against the authenticated user. It never selects a user by email or request-body ID. Identical repeated links return `200 { "linked": true }`; a conflicting account link returns `409`.
@@ -206,8 +245,8 @@ loaded by the existing workout data reader. The existing MCP
 `get_workouts_by_date` projects this data to its original wire format: it excludes
 `muscle_groups` and exercise `muscle_group_id` from both structured and text
 content, and continues to omit `outputSchema`. REST responses and persisted
-exercise IDs retain the new fields. No new pull endpoint or MCP tool is
-introduced; these results do not fetch all history or implement tombstones.
+exercise IDs retain the new fields. Push results contain only requested workouts.
+The MCP history tools read the synchronized workout log separately.
 
 Only strictly newer `updated_at` replaces a workout and its complete group set,
 in the same transaction. Accepted `exercises: []` clears groups; retries and equal
